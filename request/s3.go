@@ -7,6 +7,7 @@ import (
 	"errors"
 	"io"
 	"net/url"
+	"os"
 	"strings"
 	"time"
 
@@ -81,6 +82,10 @@ func (r S3) Download(ctx context.Context, key string) (io.ReadCloser, int, error
 		Bucket: aws.String(r.Bucket),
 		Key:    aws.String(r.getFullKey(key)),
 	})
+	var noKey *types.NoSuchKey
+	if errors.As(err, &noKey) {
+		return nil, 0, &os.PathError{Op: "download", Path: r.getFullKey(key), Err: os.ErrNotExist}
+	}
 	if err != nil {
 		return nil, 0, err
 	}

@@ -54,6 +54,10 @@ func testBucket(t *testing.T, ctx context.Context, bucket Store) {
 			t.Error("expected files to be equal")
 		}
 	})
+	t.Run("DownloadMissing", func(t *testing.T) {
+		_, _, err := bucket.Download(ctx, "missing-key.md")
+		assert.ErrorIs(t, err, os.ErrNotExist)
+	})
 	t.Run("UploadAll", func(t *testing.T) {
 		// Upload several files
 		if err := UploadAll(ctx, bucket, srcDir, srcDirPrefix, checkfunc); err != nil {

@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"io"
 	"net/url"
+	"os"
 	"strings"
 	"sync"
 	"time"
@@ -19,6 +20,7 @@ import (
 	"github.com/Azure/azure-sdk-for-go/sdk/azcore/to"
 	"github.com/Azure/azure-sdk-for-go/sdk/azidentity"
 	"github.com/Azure/azure-sdk-for-go/sdk/storage/azblob"
+	"github.com/Azure/azure-sdk-for-go/sdk/storage/azblob/bloberror"
 	"github.com/Azure/azure-sdk-for-go/sdk/storage/azblob/sas"
 	"github.com/Azure/azure-sdk-for-go/sdk/storage/azblob/service"
 	"github.com/interline-io/log"
@@ -66,6 +68,9 @@ func (r Az) Download(ctx context.Context, key string) (io.ReadCloser, int, error
 		return nil, 0, err
 	}
 	rs, err := client.DownloadStream(ctx, r.Container, r.getFullKey(key), nil)
+	if bloberror.HasCode(err, bloberror.BlobNotFound) {
+		return nil, 0, &os.PathError{Op: "download", Path: r.getFullKey(key), Err: os.ErrNotExist}
+	}
 	return rs.Body, 0, err
 }
 
