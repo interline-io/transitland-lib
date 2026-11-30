@@ -18,6 +18,8 @@ type CanSetSecret interface {
 	SetSecret(dmfr.Secret) error
 }
 
+// Store reads, writes and lists files by key. Download reports a key the store
+// lacks with an error that wraps os.ErrNotExist.
 type Store interface {
 	Downloader
 	Uploader
