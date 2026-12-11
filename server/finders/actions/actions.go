@@ -2,10 +2,15 @@ package actions
 
 import (
 	"context"
+	"errors"
 	"io"
 
 	"github.com/interline-io/transitland-lib/server/model"
 )
+
+// ErrNoFeedManager is returned by the actions that import or fetch feed
+// versions when the config has no FeedManager.
+var ErrNoFeedManager = errors.New("feed import and fetch are unavailable on this server")
 
 var _ model.Actions = (*Actions)(nil)
 
