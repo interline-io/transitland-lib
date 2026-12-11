@@ -19,6 +19,9 @@ import (
 
 func StaticFetch(ctx context.Context, feedId string, feedSrc io.Reader, feedUrl string) (*model.FeedVersionFetchResult, error) {
 	cfg := model.ForContext(ctx)
+	if cfg.FeedManager == nil {
+		return nil, ErrNoFeedManager
+	}
 
 	urlType := "static_current"
 	feed, err := fetchCheckFeed(ctx, feedId)
@@ -81,6 +84,9 @@ func StaticFetch(ctx context.Context, feedId string, feedSrc io.Reader, feedUrl 
 
 func RTFetch(ctx context.Context, target string, feedId string, feedUrl string, urlType string) error {
 	cfg := model.ForContext(ctx)
+	if cfg.FeedManager == nil {
+		return ErrNoFeedManager
+	}
 
 	feed, err := fetchCheckFeed(ctx, feedId)
 	if err != nil {

@@ -22,6 +22,9 @@ import (
 
 func FeedVersionImport(ctx context.Context, fvid int) (*model.FeedVersionImportResult, error) {
 	cfg := model.ForContext(ctx)
+	if cfg.FeedManager == nil {
+		return nil, ErrNoFeedManager
+	}
 	if err := checkFeedEdit(ctx, fvid); err != nil {
 		return nil, err
 	}
