@@ -8,12 +8,12 @@ import (
 	"github.com/interline-io/transitland-lib/copier"
 	"github.com/interline-io/transitland-lib/dmfr"
 	"github.com/interline-io/transitland-lib/gtfs"
-	"github.com/interline-io/transitland-lib/service"
 	"github.com/interline-io/transitland-lib/tt"
 )
 
 type FeedVersionServiceWindowBuilder struct {
-	fvsw dmfr.FeedVersionServiceWindow
+	fvsw     dmfr.FeedVersionServiceWindow
+	services serviceSet
 }
 
 func NewFeedVersionServiceWindowFromReader(reader adapters.Reader) (dmfr.FeedVersionServiceWindow, error) {
@@ -37,10 +37,11 @@ func NewFeedVersionServiceWindowFromReader(reader adapters.Reader) (dmfr.FeedVer
 }
 
 func NewFeedVersionServiceWindowBuilder() *FeedVersionServiceWindowBuilder {
-	return &FeedVersionServiceWindowBuilder{}
+	return &FeedVersionServiceWindowBuilder{services: serviceSet{}}
 }
 
 func (pp *FeedVersionServiceWindowBuilder) AfterWrite(eid string, ent tt.Entity, emap *tt.EntityMap) error {
+	pp.services.add(ent)
 	switch v := ent.(type) {
 	case *gtfs.Agency:
 		if tz, ok := tt.IsValidTimezone(v.AgencyTimezone.Val); ok {
@@ -49,16 +50,6 @@ func (pp *FeedVersionServiceWindowBuilder) AfterWrite(eid string, ent tt.Entity,
 	case *gtfs.FeedInfo:
 		pp.fvsw.FeedStartDate = v.FeedStartDate
 		pp.fvsw.FeedEndDate = v.FeedEndDate
-	case *gtfs.Calendar:
-		svc := service.NewService(*v, v.CalendarDates...)
-		cStart, cEnd := svc.ServicePeriod()
-		retStart, retEnd := pp.fvsw.EarliestCalendarDate.Val, pp.fvsw.LatestCalendarDate.Val
-		if retStart.IsZero() || cStart.Before(retStart) {
-			pp.fvsw.EarliestCalendarDate.Set(cStart)
-		}
-		if retEnd.IsZero() || cEnd.After(retEnd) {
-			pp.fvsw.LatestCalendarDate.Set(cEnd)
-		}
 	}
 	return nil
 }
@@ -67,6 +58,22 @@ func (pp *FeedVersionServiceWindowBuilder) Copy(adapters.EntityCopier) error {
 	return nil
 }
 
+// ServiceWindow returns the window, with the earliest and latest dates of the
+// feed's services, whether a service has a calendar or only calendar dates.
 func (pp *FeedVersionServiceWindowBuilder) ServiceWindow() (dmfr.FeedVersionServiceWindow, error) {
-	return pp.fvsw, nil
+	ret := pp.fvsw
+	for _, svc := range pp.services {
+		start, end := svc.ServicePeriod()
+		// A service without dates has no period.
+		if start.IsZero() || end.IsZero() {
+			continue
+		}
+		if !ret.EarliestCalendarDate.Valid || start.Before(ret.EarliestCalendarDate.Val) {
+			ret.EarliestCalendarDate.Set(start)
+		}
+		if !ret.LatestCalendarDate.Valid || end.After(ret.LatestCalendarDate.Val) {
+			ret.LatestCalendarDate.Set(end)
+		}
+	}
+	return ret, nil
 }
