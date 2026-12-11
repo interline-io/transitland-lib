@@ -11,7 +11,6 @@ import (
 	"github.com/interline-io/transitland-lib/copier"
 	"github.com/interline-io/transitland-lib/dmfr"
 	"github.com/interline-io/transitland-lib/gtfs"
-	"github.com/interline-io/transitland-lib/service"
 	"github.com/interline-io/transitland-lib/tt"
 	"github.com/snabb/isoweek"
 )
@@ -168,32 +167,22 @@ type fvslTripInfo struct {
 }
 
 type FeedVersionServiceLevelBuilder struct {
-	services      map[string]*service.Service
+	services      serviceSet
 	freqs         map[string]int
 	tripdurations map[string]fvslTripInfo
 }
 
 func NewFeedVersionServiceLevelBuilder() *FeedVersionServiceLevelBuilder {
 	return &FeedVersionServiceLevelBuilder{
-		services:      map[string]*service.Service{},
+		services:      serviceSet{},
 		freqs:         map[string]int{},
 		tripdurations: map[string]fvslTripInfo{},
 	}
 }
 
 func (pp *FeedVersionServiceLevelBuilder) AfterWrite(eid string, ent tt.Entity, emap *tt.EntityMap) error {
+	pp.services.add(ent)
 	switch v := ent.(type) {
-	case *gtfs.Calendar:
-		pp.services[v.ServiceID.Val] = service.NewService(*v)
-	case *gtfs.CalendarDate:
-		svc, ok := pp.services[v.ServiceID.Val]
-		if !ok {
-			svc = &service.Service{}
-			svc.Calendar = gtfs.Calendar{}
-			svc.ServiceID.Set(v.ServiceID.Val)
-			pp.services[v.ServiceID.Val] = svc
-		}
-		svc.AddCalendarDate(*v)
 	case *gtfs.Frequency:
 		pp.freqs[v.TripID.Val] += v.RepeatCount()
 	case *gtfs.Trip:
