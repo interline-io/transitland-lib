@@ -133,3 +133,27 @@ func TestValidateStatNames(t *testing.T) {
 		})
 	}
 }
+
+// A fetch's fallback week is the busiest week within the feed's feed_info
+// dates, or within all its service when it has none.
+func TestNewFeedStatsFromReader_FallbackWeek(t *testing.T) {
+	tcs := []struct {
+		name string
+		url  string
+		want string
+	}{
+		// BART's feed_info dates run from 2018-05-26, a Saturday, to 2019-07-01,
+		// so its first week has service only on that weekend.
+		{"feed_info dates", testreader.ExampleFeedBART.URL, "2018-06-04"},
+		{"no feed_info dates", testreader.ExampleFeedCaltrain.URL, "2018-06-18"},
+	}
+	for _, tc := range tcs {
+		t.Run(tc.name, func(t *testing.T) {
+			reader, err := tlcsv.NewReader(tc.url)
+			require.NoError(t, err)
+			s, err := NewFeedStatsFromReader(reader)
+			require.NoError(t, err)
+			assert.Equal(t, tc.want, s.ServiceWindow.FallbackWeek.String())
+		})
+	}
+}
