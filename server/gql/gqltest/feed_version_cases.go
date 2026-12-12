@@ -119,9 +119,9 @@ func feedVersionResolverTestcases(t testing.TB, cfg model.Config) []testcase {
 		},
 		{
 			Name:   "feed_version_gtfs_import",
-			Query:  `query($feed_version_sha1: String!) {  feed_versions(where:{sha1:$feed_version_sha1}) {feed_version_gtfs_import{success in_progress}} }`,
+			Query:  `query($feed_version_sha1: String!) {  feed_versions(where:{sha1:$feed_version_sha1}) {feed_version_gtfs_import{success in_progress schedule_removed}} }`,
 			Vars:   vars,
-			Expect: `{"feed_versions":[{"feed_version_gtfs_import":{"in_progress":false,"success":true}}]}`,
+			Expect: `{"feed_versions":[{"feed_version_gtfs_import":{"in_progress":false,"schedule_removed":false,"success":true}}]}`,
 		},
 		{
 			Name:   "service_window",

@@ -208,6 +208,11 @@ func (r *feedVersionGtfsImportResolver) SkipEntityMarkedCount(ctx context.Contex
 	return obj.SkipEntityMarkedCount, nil
 }
 
+// ScheduleRemoved is always false, since an unimport no longer removes only a version's schedule.
+func (r *feedVersionGtfsImportResolver) ScheduleRemoved(ctx context.Context, obj *model.FeedVersionGtfsImport) (bool, error) {
+	return false, nil
+}
+
 func (r *feedStateResolver) FeedVersion(ctx context.Context, obj *model.FeedState) (*model.FeedVersion, error) {
 	return LoaderFor(ctx).FeedVersionsByIDs.Load(ctx, int(obj.FeedVersionID.Val))()
 }
