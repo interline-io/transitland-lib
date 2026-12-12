@@ -16,17 +16,16 @@ import (
 
 // UnimportCommand removes previously imported data from feed versions.
 type UnimportCommand struct {
-	FVArgs       FeedVersionArgs
-	ScheduleOnly bool
-	ExtraTables  []string
-	DryRun       bool
-	DBURL        string
-	Workers      int
-	Adapter      tldb.Adapter // allow for mocks
+	FVArgs      FeedVersionArgs
+	ExtraTables []string
+	DryRun      bool
+	DBURL       string
+	Workers     int
+	Adapter     tldb.Adapter // allow for mocks
 }
 
 func (cmd *UnimportCommand) HelpDesc() (string, string) {
-	return "Unimport feed versions", "The `unimport` command deletes previously imported data from feed versions. The feed version record itself is not deleted. You may optionally specify removal of only schedule data, leaving routes, stops, etc. in place."
+	return "Unimport feed versions", "The `unimport` command deletes previously imported data from feed versions. The feed version record itself is not deleted."
 }
 
 func (cmd *UnimportCommand) HelpArgs() string {
@@ -39,7 +38,6 @@ func (cmd *UnimportCommand) AddFlags(fl *pflag.FlagSet) {
 	fl.IntVar(&cmd.Workers, "workers", 1, "Worker threads")
 	fl.StringVar(&cmd.DBURL, "dburl", "", "Database URL (default: $TL_DATABASE_URL)")
 	addDryRunFlag(fl, &cmd.DryRun, "Dry run; log the feed versions that would be unimported and exit")
-	fl.BoolVar(&cmd.ScheduleOnly, "schedule-only", false, "Unimport stop times, trips, transfers, shapes, and frequencies")
 }
 
 // Parse command line flags
@@ -58,7 +56,6 @@ func (cmd *UnimportCommand) Parse(args []string) error {
 
 type jobOptions struct {
 	FeedVersionID int
-	ScheduleOnly  bool
 	ExtraTables   []string
 	DryRun        bool
 }
@@ -100,17 +97,12 @@ func (cmd *UnimportCommand) Run(ctx context.Context) error {
 	if err := cmd.Adapter.Select(ctx, &qrs, qstr, qargs...); err != nil {
 		return err
 	}
-	if cmd.ScheduleOnly {
-		log.For(ctx).Info().Msgf("unimporting schedule data from %d feed versions", len(qrs))
-	} else {
-		log.For(ctx).Info().Msgf("unimporting %d feed versions", len(qrs))
-	}
+	log.For(ctx).Info().Msgf("unimporting %d feed versions", len(qrs))
 
 	jobs := make(chan jobOptions, len(qrs))
 	for _, fvid := range qrs {
 		jobs <- jobOptions{
 			FeedVersionID: fvid,
-			ScheduleOnly:  cmd.ScheduleOnly,
 			ExtraTables:   cmd.ExtraTables,
 			DryRun:        cmd.DryRun,
 		}
@@ -163,13 +155,7 @@ func dmfrUnimportWorker(id int, ctx context.Context, adapter tldb.Adapter, jobs 
 		jobLog.Info().Msg("begin")
 		t := time.Now()
 		err := adapter.Tx(func(atx tldb.Adapter) error {
-			var err error
-			if opts.ScheduleOnly {
-				err = importer.UnimportSchedule(ctx, atx, opts.FeedVersionID)
-			} else {
-				err = importer.UnimportFeedVersion(ctx, atx, opts.FeedVersionID, opts.ExtraTables)
-			}
-			return err
+			return importer.UnimportFeedVersion(ctx, atx, opts.FeedVersionID, opts.ExtraTables)
 		})
 		t2 := float64(time.Now().UnixNano()-t.UnixNano()) / 1e9 // 1000000000.0
 		if err != nil {

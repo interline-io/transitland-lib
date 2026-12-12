@@ -12,24 +12,6 @@ import (
 	sq "github.com/irees/squirrel"
 )
 
-// UnimportSchedule removes schedule data for a feed version and updates the import record.
-// stops, routes, agencies, pathways, levels are not affected.
-// Note: calendars and calendar_dates MAY be deleted in future versions.
-func UnimportSchedule(ctx context.Context, atx tldb.Adapter, id int) error {
-	fvt := dmfr.GetFeedVersionTables()
-	tables := fvt.ScheduleTables()
-	for _, table := range tables {
-		if err := stats.FeedVersionTableDelete(ctx, atx, table, id, false); err != nil {
-			return err
-		}
-	}
-	where := sq.Eq{"feed_version_id": id}
-	if _, err := atx.Sqrl().Update("feed_version_gtfs_imports").Set("schedule_removed", true).Where(where).ExecContext(ctx); err != nil {
-		return err
-	}
-	return nil
-}
-
 // UnimportFeedVersion unimports a feed version and removes the feed_version_gtfs_import record.
 func UnimportFeedVersion(ctx context.Context, atx tldb.Adapter, id int, extraTables []string) error {
 	fvt := dmfr.GetFeedVersionTables()

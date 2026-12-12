@@ -22,7 +22,6 @@ type FeedVersionImport struct {
 	ImportSource              string // "automatic" or "manual"; see ImportSource* constants
 	Success                   bool   // Finished, Success Yes/No
 	InProgress                bool   // In Progress
-	ScheduleRemoved           bool   // Stop times and trips have been uimported
 	InterpolatedStopTimeCount int
 	EntityCount               tt.Counts
 	WarningCount              tt.Counts
