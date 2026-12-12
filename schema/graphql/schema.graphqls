@@ -595,6 +595,8 @@ type FeedVersionGtfsImport {
   in_progress: Boolean!
   "True if the import completed successfully"
   success: Boolean!
+  "Always false. Formerly true when an unimport removed only the schedule data (stop_times, trips)"
+  schedule_removed: Boolean! @deprecated(reason: "Unimports no longer remove only schedule data")
   "Error log accumulated during import; empty on success"
   exception_log: String!
   "Counts of entities skipped due to errors, keyed by file name"
