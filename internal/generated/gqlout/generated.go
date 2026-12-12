@@ -602,7 +602,6 @@ type ComplexityRoot struct {
 		ImportSource              func(childComplexity int) int
 		InProgress                func(childComplexity int) int
 		InterpolatedStopTimeCount func(childComplexity int) int
-		ScheduleRemoved           func(childComplexity int) int
 		SkipEntityErrorCount      func(childComplexity int) int
 		SkipEntityFilterCount     func(childComplexity int) int
 		SkipEntityMarkedCount     func(childComplexity int) int
@@ -4783,12 +4782,6 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.FeedVersionGtfsImport.InterpolatedStopTimeCount(childComplexity), true
-	case "FeedVersionGtfsImport.schedule_removed":
-		if e.ComplexityRoot.FeedVersionGtfsImport.ScheduleRemoved == nil {
-			break
-		}
-
-		return e.ComplexityRoot.FeedVersionGtfsImport.ScheduleRemoved(childComplexity), true
 	case "FeedVersionGtfsImport.skip_entity_error_count":
 		if e.ComplexityRoot.FeedVersionGtfsImport.SkipEntityErrorCount == nil {
 			break
@@ -11757,8 +11750,6 @@ type FeedVersionGtfsImport {
   in_progress: Boolean!
   "True if the import completed successfully"
   success: Boolean!
-  "True if the schedule data (stop_times, trips) has been removed from the database (e.g. via un-import)"
-  schedule_removed: Boolean!
   "Error log accumulated during import; empty on success"
   exception_log: String!
   "Counts of entities skipped due to errors, keyed by file name"
@@ -16432,8 +16423,6 @@ func (ec *executionContext) childFields_FeedVersionGtfsImport(ctx context.Contex
 		return ec.fieldContext_FeedVersionGtfsImport_in_progress(ctx, field)
 	case "success":
 		return ec.fieldContext_FeedVersionGtfsImport_success(ctx, field)
-	case "schedule_removed":
-		return ec.fieldContext_FeedVersionGtfsImport_schedule_removed(ctx, field)
 	case "exception_log":
 		return ec.fieldContext_FeedVersionGtfsImport_exception_log(ctx, field)
 	case "skip_entity_error_count":
@@ -32117,29 +32106,6 @@ func (ec *executionContext) _FeedVersionGtfsImport_success(ctx context.Context, 
 	)
 }
 func (ec *executionContext) fieldContext_FeedVersionGtfsImport_success(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
-	return graphql.NewScalarFieldContext("FeedVersionGtfsImport", field, false, false, errors.New("field of type Boolean does not have child fields"))
-}
-
-func (ec *executionContext) _FeedVersionGtfsImport_schedule_removed(ctx context.Context, field graphql.CollectedField, obj *model.FeedVersionGtfsImport) (ret graphql.Marshaler) {
-	return graphql.ResolveField(
-		ctx,
-		ec.OperationContext,
-		field,
-		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-			return ec.fieldContext_FeedVersionGtfsImport_schedule_removed(ctx, field)
-		},
-		func(ctx context.Context) (any, error) {
-			return obj.ScheduleRemoved, nil
-		},
-		nil,
-		func(ctx context.Context, selections ast.SelectionSet, v bool) graphql.Marshaler {
-			return ec.marshalNBoolean2bool(ctx, selections, v)
-		},
-		true,
-		true,
-	)
-}
-func (ec *executionContext) fieldContext_FeedVersionGtfsImport_schedule_removed(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("FeedVersionGtfsImport", field, false, false, errors.New("field of type Boolean does not have child fields"))
 }
 
@@ -64544,11 +64510,6 @@ func (ec *executionContext) _FeedVersionGtfsImport(ctx context.Context, sel ast.
 			}
 		case "success":
 			out.Values[i] = ec._FeedVersionGtfsImport_success(ctx, field, obj)
-			if out.Values[i] == graphql.Null {
-				atomic.AddUint32(&out.Invalids, 1)
-			}
-		case "schedule_removed":
-			out.Values[i] = ec._FeedVersionGtfsImport_schedule_removed(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
 				atomic.AddUint32(&out.Invalids, 1)
 			}

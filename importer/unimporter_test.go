@@ -57,60 +57,6 @@ func setupImport(ctx context.Context, t *testing.T, atx tldb.Adapter) int {
 	return fv.ID
 }
 
-func TestUnimportSchedule(t *testing.T) {
-	ctx := context.TODO()
-	dburl := os.Getenv("TL_TEST_DATABASE_URL")
-	err := testdb.TempPostgres(dburl, func(atx tldb.Adapter) error {
-		// Note - it's difficult to test feed_version_gtfs_imports.schedule_removed
-		fvid := setupImport(ctx, t, atx)
-		if err := UnimportSchedule(ctx, atx, fvid); err != nil {
-			t.Fatal(err)
-		}
-		tcs := []struct {
-			table  string
-			expect int
-		}{
-			{
-				table:  "gtfs_stops",
-				expect: 9,
-			},
-			{
-				table:  "gtfs_trips",
-				expect: 0,
-			},
-			{
-				table:  "gtfs_stop_times",
-				expect: 0,
-			},
-			{
-				table:  "feed_version_stop_onestop_ids",
-				expect: 9,
-			},
-			{
-				table:  "tl_feed_version_geometries",
-				expect: 1,
-			},
-			{
-				table:  "feed_version_gtfs_imports",
-				expect: 1,
-			},
-		}
-		for _, tc := range tcs {
-			t.Run(tc.table, func(t *testing.T) {
-				count := 0
-				if err := atx.Sqrl().Select("count(*)").From(tc.table).Where(sq.Eq{"feed_version_id": fvid}).Scan(&count); err != nil {
-					t.Fatal(err)
-				}
-				assert.Equal(t, tc.expect, count, tc.table)
-			})
-		}
-		return nil
-	})
-	if err != nil {
-		t.Error(err)
-	}
-}
-
 func TestUnimportFeedVersion(t *testing.T) {
 	ctx := context.TODO()
 	dburl := os.Getenv("TL_TEST_DATABASE_URL")
