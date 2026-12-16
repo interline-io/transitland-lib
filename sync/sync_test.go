@@ -251,7 +251,7 @@ func TestUpdateFeed_ExcludeFromGlobal(t *testing.T) {
 			testdb.ShouldGet(t, atx, &count, "select count(*) from tl_materialized_active_agencies where feed_version_id = ?", fv.ID)
 			assert.Equal(t, agencies, count)
 		}
-		// Syncing the tagged feed excludes it, so its version activates unmaterialized.
+		// The first sync excludes the tagged feed, so its version activates unmaterialized.
 		syncFeed(excluded)
 		require.NoError(t, feedstate.NewManager(atx).ActivateFeedVersion(ctx, fv.ID))
 		check(true, tt.Int{}, 0)
@@ -275,8 +275,7 @@ func TestSync_ExcludeFromGlobalOperators(t *testing.T) {
 	ctx := context.Background()
 	oifTestDBs(t, func(t *testing.T, atx tldb.Adapter) {
 		feed := oifTestFeed(t, atx, "MB", "CT")
-		operator := dmfr.Operator{OnestopID: tt.NewString("o-test"), Name: tt.NewString("Test")}
-		operator.AssociatedFeeds = dmfr.OperatorAssociatedFeeds{{FeedOnestopID: tt.NewString(feed.FeedID), GtfsAgencyID: tt.NewString("MB")}}
+		operator := testOperator(0, association(feed.FeedID, "MB"))
 		excluded := tt.Tags{Option: tt.NewOption(map[string]string{"exclude_from_global_query": "true"})}
 		// syncTags syncs the feed with tags and returns its operator rows, each as
 		// "atlas" or "generated" and the agency_id it resolves.

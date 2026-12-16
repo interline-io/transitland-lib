@@ -70,9 +70,9 @@ func (m *Manager) getFeedStatePointers(ctx context.Context, feedID int) (feedSta
 		From("feed_states").
 		Where(sq.Eq{"feed_id": feedID})
 	if m.adapter.SupportsRowLocks() {
-		// Lock the row until commit, ahead of any change to the materialized tables: a change
-		// in flight, such as a sync excluding the feed, commits before this read, and changes
-		// to one feed take their locks in the same order.
+		// Lock the row until commit, before any change to the materialized tables: the read
+		// waits for a concurrent change to the feed to commit, and changes to one feed take
+		// their locks in the same order.
 		q = q.Suffix("FOR UPDATE")
 	}
 	err := dbutil.Get(ctx, m.adapter.DBX(), q, &fs)

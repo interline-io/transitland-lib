@@ -89,12 +89,14 @@ func Sync(ctx context.Context, atx tldb.Adapter, agencies map[int][]FeedAgency, 
 			sr.FeedIDs = append(sr.FeedIDs, feedid)
 		}
 	}
-	// Plan operators from the feeds that global queries show, now that each
-	// synced feed's exclude_from_global follows its tag
-	visible, err := withoutExcludedFeeds(ctx, atx, agencies)
+	// Read after the feed pass, which can change which feeds are materialized
+	visible, err := visibleFeedAgencies(ctx, atx, agencies)
 	if err != nil {
-		log.For(ctx).Error().Msgf("Error reading excluded feeds: %s", err.Error())
+		// Report the first error: on Postgres, an earlier one may have aborted
+		// the transaction, which then fails this read
+		log.For(ctx).Error().Msgf("Error reading materialized feeds: %s", err.Error())
 		sr.Errors = append(sr.Errors, err)
+		return sr, fmt.Errorf("failed: %s", sr.Errors[0].Error())
 	}
 	// Load Operators
 	for _, rs := range regs {

@@ -468,8 +468,8 @@ func TestManager_ActivateWaitsForExcludeFromGlobal(t *testing.T) {
 	require.NoError(t, err)
 	defer db.Close()
 
-	// Commit the fixture, so both transactions can read it: an excluded feed with
-	// an active version v1, and a second version v2.
+	// Commit the fixture, which both transactions read: an excluded feed with an
+	// active version v1, and a second version v2.
 	var feedID, v1, v2 int
 	require.NoError(t, postgres.NewPostgresAdapterFromDBX(db).Tx(func(atx tldb.Adapter) error {
 		fv := testdb.CreateTestFeedVersion(atx, "")

@@ -98,15 +98,15 @@ func ActiveFeedAgencies(ctx context.Context, atx tldb.Adapter) (map[int][]FeedAg
 	return agencies, nil
 }
 
-// withoutExcludedFeeds returns a copy of agencies without the feeds that
-// feed_states excludes from global queries.
-func withoutExcludedFeeds(ctx context.Context, atx tldb.Adapter, agencies map[int][]FeedAgency) (map[int][]FeedAgency, error) {
-	excluded := []int{}
-	if err := atx.Select(ctx, &excluded, "select feed_id from feed_states where exclude_from_global"); err != nil {
+// visibleFeedAgencies returns a copy of agencies without the feeds that global
+// queries don't show, which have no materialized version.
+func visibleFeedAgencies(ctx context.Context, atx tldb.Adapter, agencies map[int][]FeedAgency) (map[int][]FeedAgency, error) {
+	unmaterialized := []int{}
+	if err := atx.Select(ctx, &unmaterialized, "select feed_id from feed_states where materialized_feed_version_id is null"); err != nil {
 		return nil, err
 	}
 	ret := maps.Clone(agencies)
-	for _, feedID := range excluded {
+	for _, feedID := range unmaterialized {
 		delete(ret, feedID)
 	}
 	return ret, nil
