@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/interline-io/transitland-lib/dmfr"
+	"github.com/interline-io/transitland-lib/internal/feedstate"
 	"github.com/interline-io/transitland-lib/stats"
 	"github.com/interline-io/transitland-lib/tldb"
 	"github.com/interline-io/transitland-lib/tt"
@@ -38,8 +39,15 @@ func UpdateFeed(ctx context.Context, atx tldb.Adapter, rfeed dmfr.Feed, setPubli
 		errTx = err
 	}
 	// Ensure feed state exists
-	if _, err := stats.EnsureFeedState(ctx, atx, feedid); err != nil && errTx == nil {
+	fs, err := stats.EnsureFeedState(ctx, atx, feedid)
+	if err != nil && errTx == nil {
 		errTx = err
+	}
+	// Keep exclude_from_global in line with the feed's tag
+	if exclude := rfeed.ExcludeFromGlobal(); errTx == nil && fs.ExcludeFromGlobal != exclude {
+		if err := feedstate.NewManager(atx).SetExcludeFromGlobal(ctx, feedid, exclude); err != nil {
+			errTx = err
+		}
 	}
 	// Optionally update public flag
 	if setPublic != nil && errTx == nil {
