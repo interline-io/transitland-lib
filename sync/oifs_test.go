@@ -15,11 +15,11 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// oifTestFeed inserts a feed whose materialized version holds one agency for each
-// agency_id given, an empty one for an agency without an agency_id.
+// oifTestFeed inserts a feed whose active and materialized version holds one agency
+// for each agency_id given, an empty one for an agency without an agency_id.
 func oifTestFeed(t *testing.T, atx tldb.Adapter, agencyIDs ...string) dmfr.Feed {
 	fv := testdb.CreateTestFeedVersion(atx, "")
-	fs := dmfr.FeedState{FeedID: fv.FeedID, MaterializedFeedVersionID: tt.NewInt(fv.ID)}
+	fs := dmfr.FeedState{FeedID: fv.FeedID, ActiveFeedVersionID: tt.NewInt(fv.ID), MaterializedFeedVersionID: tt.NewInt(fv.ID)}
 	testdb.ShouldInsert(t, atx, &fs)
 	for _, id := range agencyIDs {
 		agency := gtfs.Agency{AgencyID: tt.NewString(id), AgencyName: tt.NewString("Agency " + id), AgencyURL: tt.NewUrl("https://example.com"), AgencyTimezone: tt.NewTimezone("America/Los_Angeles")}
@@ -147,7 +147,7 @@ func TestUpdateOifs_Rename(t *testing.T) {
 }
 
 func TestActiveFeedAgencies(t *testing.T) {
-	// A feed's agencies come from its materialized version alone, each with the
+	// A feed's agencies come from its active version alone, each with the
 	// onestop id its version's stats gave it, if any.
 	ctx := context.Background()
 	oifTestDBs(t, func(t *testing.T, atx tldb.Adapter) {
@@ -155,12 +155,12 @@ func TestActiveFeedAgencies(t *testing.T) {
 		other := oifTestFeed(t, atx, "AC")
 		bare := testdb.CreateTestFeed(atx, feed.FeedID+"-bare")
 		fvid := 0
-		testdb.ShouldGet(t, atx, &fvid, "select materialized_feed_version_id from feed_states where feed_id = ?", feed.ID)
+		testdb.ShouldGet(t, atx, &fvid, "select active_feed_version_id from feed_states where feed_id = ?", feed.ID)
 		osid := dmfr.FeedVersionAgencyOnestopID{EntityID: "MB", OnestopID: "o-test-mb"}
 		osid.FeedVersionID = fvid
 		_, err := atx.MultiInsert(ctx, []any{&osid})
 		require.NoError(t, err)
-		// An older version of the feed, which isn't materialized.
+		// An older version of the feed, which isn't active.
 		old := dmfr.FeedVersion{SHA1: feed.FeedID + "-old"}
 		old.FeedID = feed.ID
 		old.EarliestCalendarDate = tt.NewDate(time.Now())

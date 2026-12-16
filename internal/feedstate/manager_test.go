@@ -2,15 +2,21 @@ package feedstate
 
 import (
 	"context"
+	"os"
 	"testing"
 	"time"
 
 	"github.com/interline-io/transitland-lib/copier"
+	"github.com/interline-io/transitland-lib/dmfr"
+	"github.com/interline-io/transitland-lib/gtfs"
+	"github.com/interline-io/transitland-lib/internal/testdb"
 	"github.com/interline-io/transitland-lib/internal/testreader"
 	"github.com/interline-io/transitland-lib/server/dbutil"
 	"github.com/interline-io/transitland-lib/tlcsv"
 	"github.com/interline-io/transitland-lib/tldb"
+	"github.com/interline-io/transitland-lib/tldb/postgres"
 	_ "github.com/interline-io/transitland-lib/tldb/sqlite"
+	"github.com/interline-io/transitland-lib/tt"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -448,4 +454,67 @@ func TestManager_ExcludeFromGlobal(t *testing.T) {
 	require.NoError(t, manager.SetExcludeFromGlobal(ctx, feedID, false))
 	verifyPointers(t, adapter, feedID, &feedVersionID, &feedVersionID)
 	verifyMaterializedCounts(t, adapter, feedVersionID, map[string]int{})
+}
+
+func TestManager_ActivateWaitsForExcludeFromGlobal(t *testing.T) {
+	// An activation that starts while another transaction includes the feed waits
+	// for that transaction to commit, then reconciles from the committed flag.
+	dburl := os.Getenv("TL_TEST_DATABASE_URL")
+	if dburl == "" {
+		t.Skip("TL_TEST_DATABASE_URL is not set")
+	}
+	ctx := context.Background()
+	db, err := dbutil.OpenDB(dburl)
+	require.NoError(t, err)
+	defer db.Close()
+
+	// Commit the fixture, so both transactions can read it: an excluded feed with
+	// an active version v1, and a second version v2.
+	var feedID, v1, v2 int
+	require.NoError(t, postgres.NewPostgresAdapterFromDBX(db).Tx(func(atx tldb.Adapter) error {
+		fv := testdb.CreateTestFeedVersion(atx, "")
+		fv2 := dmfr.FeedVersion{SHA1: fv.SHA1 + "-2", EarliestCalendarDate: fv.EarliestCalendarDate, LatestCalendarDate: fv.LatestCalendarDate}
+		fv2.FeedID = fv.FeedID
+		feedID, v1, v2 = fv.FeedID, fv.ID, testdb.ShouldInsert(t, atx, &fv2)
+		for _, fvid := range []int{v1, v2} {
+			agency := gtfs.Agency{AgencyID: tt.NewString("MB"), AgencyName: tt.NewString("Agency MB"), AgencyURL: tt.NewUrl("https://example.com"), AgencyTimezone: tt.NewTimezone("America/Los_Angeles")}
+			agency.FeedVersionID = fvid
+			testdb.ShouldInsert(t, atx, &agency)
+		}
+		testdb.ShouldInsert(t, atx, &dmfr.FeedState{FeedID: feedID, ExcludeFromGlobal: true})
+		return NewManager(atx).ActivateFeedVersion(ctx, v1)
+	}))
+
+	// Include the feed, and leave the transaction open.
+	include, err := db.Beginx()
+	require.NoError(t, err)
+	defer func() { _ = include.Rollback() }()
+	includePID := 0
+	require.NoError(t, include.Get(&includePID, "select pg_backend_pid()"))
+	require.NoError(t, NewManager(postgres.NewPostgresAdapterFromDBX(include)).SetExcludeFromGlobal(ctx, feedID, false))
+
+	// Activate v2 in a second transaction, and commit the first once the second waits.
+	activate, err := db.Beginx()
+	require.NoError(t, err)
+	defer func() { _ = activate.Rollback() }()
+	activatePID := 0
+	require.NoError(t, activate.Get(&activatePID, "select pg_backend_pid()"))
+	done := make(chan error, 1)
+	go func() {
+		done <- NewManager(postgres.NewPostgresAdapterFromDBX(activate)).ActivateFeedVersion(ctx, v2)
+	}()
+	require.Eventually(t, func() bool {
+		blocked := false
+		err := db.Get(&blocked, "select $1::int = any(pg_blocking_pids($2))", includePID, activatePID)
+		return err == nil && blocked
+	}, 10*time.Second, 10*time.Millisecond, "the activation should wait for the open transaction")
+	require.NoError(t, include.Commit())
+	require.NoError(t, <-done)
+	require.NoError(t, activate.Commit())
+
+	// v2 is active and materialized, and none of v1's rows remain.
+	adapter := postgres.NewPostgresAdapterFromDBX(db)
+	verifyPointers(t, adapter, feedID, &v2, &v2)
+	verifyMaterializedCounts(t, adapter, v1, map[string]int{"routes": 0, "stops": 0, "agencies": 0})
+	verifyMaterializedCounts(t, adapter, v2, map[string]int{"routes": 0, "stops": 0, "agencies": 1})
 }

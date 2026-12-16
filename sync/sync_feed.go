@@ -45,6 +45,7 @@ func UpdateFeed(ctx context.Context, atx tldb.Adapter, rfeed dmfr.Feed, setPubli
 	}
 	// Keep exclude_from_global in line with the feed's tag
 	if exclude := rfeed.ExcludeFromGlobal(); errTx == nil && fs.ExcludeFromGlobal != exclude {
+		updated = true
 		if err := feedstate.NewManager(atx).SetExcludeFromGlobal(ctx, feedid, exclude); err != nil {
 			errTx = err
 		}

@@ -99,6 +99,11 @@ func (adapter *PostgresAdapter) SupportsSpatialFunctions() bool {
 	return true
 }
 
+// SupportsRowLocks returns true as PostgreSQL locks rows with SELECT ... FOR UPDATE.
+func (adapter *PostgresAdapter) SupportsRowLocks() bool {
+	return true
+}
+
 // Tx runs a callback inside a transaction.
 func (adapter *PostgresAdapter) Tx(cb func(Adapter) error) error {
 	var err error

@@ -106,6 +106,11 @@ func (adapter *SQLiteAdapter) SupportsSpatialFunctions() bool {
 	return false
 }
 
+// SupportsRowLocks returns false as SQLite has no row locks; it allows one writer at a time.
+func (adapter *SQLiteAdapter) SupportsRowLocks() bool {
+	return false
+}
+
 // Sqrl returns a properly configured Squirrel StatementBuilder.
 func (adapter *SQLiteAdapter) Sqrl() sq.StatementBuilderType {
 	return sq.StatementBuilder.RunWith(adapter.db)
