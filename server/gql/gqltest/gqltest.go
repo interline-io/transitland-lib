@@ -48,6 +48,14 @@ const Census Capability = "Census"
 // and operators by place, and placing stops in their admin areas.
 const Places Capability = "Places"
 
+// ShapeDistance is ordering routes by their distance from a focus point,
+// measured to each route's primary shape.
+const ShapeDistance Capability = "ShapeDistance"
+
+// RouteStopDistance is ordering routes by their distance from a focus point,
+// measured to each route's nearest stop.
+const RouteStopDistance Capability = "RouteStopDistance"
+
 // caseGroup is a named set of cases, run against one client. The cases are
 // built from the config of the finder under test, so they can look up ids, and
 // configure, if set, sets the config's options for the group.
@@ -163,6 +171,12 @@ var (
 			{name: "OperatorResolver_Places", cases: operatorResolverPlacesTestcases},
 			{name: "PlaceResolver", cases: placeResolverTestcases},
 			{name: "StopResolver_Places", cases: stopResolverPlacesTestcases},
+		},
+		ShapeDistance: {
+			{name: "RouteResolver_Location", cases: routeResolverLocationShapeDistanceTestcases},
+		},
+		RouteStopDistance: {
+			{name: "RouteResolver_Location", cases: routeResolverLocationRouteStopDistanceTestcases},
 		},
 	}
 	clockGroups = []clockGroup{
@@ -382,6 +396,20 @@ func findActiveStop(t testing.TB, cfg model.Config, feedOnestopID string, stopID
 func findActiveStopID(t testing.TB, cfg model.Config, feedOnestopID string, stopID string) int {
 	t.Helper()
 	return findActiveStop(t, cfg, feedOnestopID, stopID).ID
+}
+
+// findActiveRouteID returns the id of the route with a route_id in a feed's
+// active version.
+func findActiveRouteID(t testing.TB, cfg model.Config, feedOnestopID string, routeID string) int {
+	t.Helper()
+	routes, err := cfg.Finder.FindRoutes(model.WithConfig(context.Background(), cfg), nil, nil, nil, &model.RouteFilter{FeedOnestopID: &feedOnestopID, RouteID: &routeID})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(routes) != 1 {
+		t.Fatalf("found %d active routes with route_id %s in %s, want 1", len(routes), routeID, feedOnestopID)
+	}
+	return routes[0].ID
 }
 
 // decodeGeojson decodes a GeoJSON feature for a query variable.
