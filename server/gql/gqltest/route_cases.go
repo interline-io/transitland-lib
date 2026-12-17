@@ -903,15 +903,6 @@ func routeResolverLocationTestcases(t testing.TB, cfg model.Config) []testcase {
 	// San Jose coordinates: approximately in downtown San Jose
 	// This should put CT stops (Caltrain San Jose area) much closer than HA stops (Florida)
 	sanJoseFocus := tlxy.Point{Lat: 37.3382, Lon: -121.8863}
-	testFeed, testRouteCode := "HA", "96"
-	testRoutes, err := cfg.Finder.FindRoutes(model.WithConfig(context.Background(), cfg), nil, nil, nil, &model.RouteFilter{FeedOnestopID: &testFeed, RouteID: &testRouteCode})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(testRoutes) != 1 {
-		t.Fatalf("found %d active routes with route_id %s in %s, expected 1", len(testRoutes), testRouteCode, testFeed)
-	}
-	testRouteId := testRoutes[0].ID
 
 	testcases := []testcase{
 		// just ensure geometry queries complete successfully; checking coordinates is a pain and flaky.
@@ -984,6 +975,16 @@ func routeResolverLocationTestcases(t testing.TB, cfg model.Config) []testcase {
 			Selector:     "routes.#.feed_version.feed.onestop_id",
 			SelectExpect: []string{"CT", "CT", "CT", "CT", "CT"},
 		},
+	}
+	return testcases
+}
+
+// routeResolverLocationShapeDistanceTestcases are focus cases that measure a
+// route's distance to its primary shape.
+func routeResolverLocationShapeDistanceTestcases(t testing.TB, cfg model.Config) []testcase {
+	// Tampa, among the HA feed's stops.
+	floridaFocus := tlxy.Point{Lat: 27.9506, Lon: -82.4572}
+	return []testcase{
 		{
 			Name: "focus with feed filter: HA routes only, ordered by distance",
 			Query: `query($lat:Float!, $lon:Float!) {
@@ -1005,12 +1006,43 @@ func routeResolverLocationTestcases(t testing.TB, cfg model.Config) []testcase {
 					geometry
 				}
 			}`,
-			Vars:         hw{"lat": floridaFocus.Lat, "lon": floridaFocus.Lon, "after": testRouteId},
+			Vars:         hw{"lat": floridaFocus.Lat, "lon": floridaFocus.Lon, "after": findActiveRouteID(t, cfg, "HA", "96")},
 			Selector:     "routes.#.route_id",
 			SelectExpect: []string{"97", "12", "9", "19", "30", "60", "7", "24", "25", "275"},
 		},
 	}
-	return testcases
+}
+
+// routeResolverLocationRouteStopDistanceTestcases are focus cases that measure a
+// route's distance to its nearest stop.
+func routeResolverLocationRouteStopDistanceTestcases(t testing.TB, cfg model.Config) []testcase {
+	// Tampa, among the HA feed's stops.
+	floridaFocus := tlxy.Point{Lat: 27.9506, Lon: -82.4572}
+	return []testcase{
+		{
+			Name: "focus with feed filter: HA routes only, ordered by distance",
+			Query: `query($lat:Float!, $lon:Float!) {
+				routes(limit: 10, where: {feed_onestop_id: "HA", location: {focus: {lat: $lat, lon: $lon}}}) {
+					route_id
+				}
+			}`,
+			Vars:         hw{"lat": floridaFocus.Lat, "lon": floridaFocus.Lon},
+			Selector:     "routes.#.route_id",
+			SelectExpect: []string{"20", "51", "8", "1", "19", "30", "360", "60", "96", "97"},
+		},
+		{
+			// Route 7, eleventh by distance, has a distance no other route shares.
+			Name: "focus with pagination",
+			Query: `query($lat:Float!, $lon:Float!, $after: Int!) {
+				routes(after:$after,limit: 10, where: {feed_onestop_id: "HA", location: {focus: {lat: $lat, lon: $lon}}}) {
+					route_id
+				}
+			}`,
+			Vars:         hw{"lat": floridaFocus.Lat, "lon": floridaFocus.Lon, "after": findActiveRouteID(t, cfg, "HA", "7")},
+			Selector:     "routes.#.route_id",
+			SelectExpect: []string{"24", "25", "400", "12", "9", "275", "5", "6", "PWT", "800"},
+		},
+	}
 }
 
 // checkPatternTimetable checks each timetable's grids are stops by trips and
