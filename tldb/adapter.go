@@ -52,4 +52,5 @@ type Adapter interface {
 	Select(context.Context, interface{}, string, ...interface{}) error
 	MultiInsert(context.Context, []interface{}) ([]int, error)
 	SupportsSpatialFunctions() bool
+	SupportsRowLocks() bool
 }

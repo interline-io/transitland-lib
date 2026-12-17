@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"maps"
 	"regexp"
 	"strings"
 
@@ -77,7 +78,7 @@ func ActiveFeedAgencies(ctx context.Context, atx tldb.Adapter) (map[int][]FeedAg
 	q := atx.Sqrl().
 		Select("feed_states.feed_id", "gtfs_agencies.*", "feed_version_agency_onestop_ids.onestop_id as onestop_id").
 		From("gtfs_agencies").
-		Join("feed_states on feed_states.materialized_feed_version_id = gtfs_agencies.feed_version_id").
+		Join("feed_states on feed_states.active_feed_version_id = gtfs_agencies.feed_version_id").
 		JoinClause("left join feed_version_agency_onestop_ids on feed_version_agency_onestop_ids.entity_id = gtfs_agencies.agency_id and feed_version_agency_onestop_ids.feed_version_id = gtfs_agencies.feed_version_id")
 	qstr, qargs, err := q.ToSql()
 	if err != nil {
@@ -95,6 +96,20 @@ func ActiveFeedAgencies(ctx context.Context, atx tldb.Adapter) (map[int][]FeedAg
 		agencies[row.FeedID] = append(agencies[row.FeedID], row.FeedAgency)
 	}
 	return agencies, nil
+}
+
+// visibleFeedAgencies returns a copy of agencies without the feeds that global
+// queries don't show, which have no materialized version.
+func visibleFeedAgencies(ctx context.Context, atx tldb.Adapter, agencies map[int][]FeedAgency) (map[int][]FeedAgency, error) {
+	unmaterialized := []int{}
+	if err := atx.Select(ctx, &unmaterialized, "select feed_id from feed_states where materialized_feed_version_id is null"); err != nil {
+		return nil, err
+	}
+	ret := maps.Clone(agencies)
+	for _, feedID := range unmaterialized {
+		delete(ret, feedID)
+	}
+	return ret, nil
 }
 
 // writeOifPlan applies a plan to current_operators_in_feed, with each written

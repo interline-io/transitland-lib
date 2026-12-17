@@ -2,10 +2,12 @@ package sync
 
 import (
 	"context"
+	"slices"
 	"testing"
 
 	"github.com/interline-io/transitland-lib/dmfr"
 	"github.com/interline-io/transitland-lib/gtfs"
+	"github.com/interline-io/transitland-lib/internal/feedstate"
 	"github.com/interline-io/transitland-lib/internal/testdb"
 	"github.com/interline-io/transitland-lib/internal/testpath"
 	"github.com/interline-io/transitland-lib/internal/testutil"
@@ -216,6 +218,92 @@ func TestUpdateFeed(t *testing.T) {
 		if err != nil {
 			t.Error(err)
 		}
+	})
+}
+
+func TestUpdateFeed_ExcludeFromGlobal(t *testing.T) {
+	// Each sync applies the feed's exclude_from_global_query tag: the feed keeps
+	// its active version, and its materialized version follows the tag.
+	ctx := context.Background()
+	oifTestDBs(t, func(t *testing.T, atx tldb.Adapter) {
+		fv := testdb.CreateTestFeedVersion(atx, "")
+		agency := gtfs.Agency{AgencyID: tt.NewString("MB"), AgencyName: tt.NewString("Agency MB"), AgencyURL: tt.NewUrl("https://example.com"), AgencyTimezone: tt.NewTimezone("America/Los_Angeles")}
+		agency.FeedVersionID = fv.ID
+		testdb.ShouldInsert(t, atx, &agency)
+		feed := dmfr.Feed{}
+		testdb.ShouldGet(t, atx, &feed, "select * from current_feeds where id = ?", fv.FeedID)
+		excluded := tt.Tags{Option: tt.NewOption(map[string]string{"exclude_from_global_query": "true"})}
+		syncFeed := func(tags tt.Tags) bool {
+			t.Helper()
+			feed.Tags = tags
+			_, _, updated, err := UpdateFeed(ctx, atx, feed, nil)
+			require.NoError(t, err)
+			return updated
+		}
+		check := func(exclude bool, materialized tt.Int, agencies int) {
+			t.Helper()
+			fs := dmfr.FeedState{}
+			testdb.ShouldGet(t, atx, &fs, "select * from feed_states where feed_id = ?", fv.FeedID)
+			assert.Equal(t, exclude, fs.ExcludeFromGlobal)
+			assert.Equal(t, tt.NewInt(fv.ID), fs.ActiveFeedVersionID)
+			assert.Equal(t, materialized, fs.MaterializedFeedVersionID)
+			count := 0
+			testdb.ShouldGet(t, atx, &count, "select count(*) from tl_materialized_active_agencies where feed_version_id = ?", fv.ID)
+			assert.Equal(t, agencies, count)
+		}
+		// The first sync excludes the tagged feed, so its version activates unmaterialized.
+		syncFeed(excluded)
+		require.NoError(t, feedstate.NewManager(atx).ActivateFeedVersion(ctx, fv.ID))
+		check(true, tt.Int{}, 0)
+		// Clearing the tag materializes the active version.
+		syncFeed(tt.Tags{})
+		check(false, tt.NewInt(fv.ID), 1)
+		// Restoring the tag dematerializes the version again.
+		syncFeed(excluded)
+		check(true, tt.Int{}, 0)
+		// A sync that leaves the feed's row unchanged still applies its tag.
+		require.NoError(t, feedstate.NewManager(atx).SetExcludeFromGlobal(ctx, fv.FeedID, false))
+		check(false, tt.NewInt(fv.ID), 1)
+		assert.True(t, syncFeed(excluded), "a changed exclusion counts as an update")
+		check(true, tt.Int{}, 0)
+	})
+}
+
+func TestSync_ExcludeFromGlobalOperators(t *testing.T) {
+	// Operators follow a change to a feed's exclude_from_global_query tag in the
+	// same sync: an excluded feed's agencies resolve no operator.
+	ctx := context.Background()
+	oifTestDBs(t, func(t *testing.T, atx tldb.Adapter) {
+		feed := oifTestFeed(t, atx, "MB", "CT")
+		operator := testOperator(0, association(feed.FeedID, "MB"))
+		excluded := tt.Tags{Option: tt.NewOption(map[string]string{"exclude_from_global_query": "true"})}
+		// syncTags syncs the feed with tags and returns its operator rows, each as
+		// "atlas" or "generated" and the agency_id it resolves.
+		syncTags := func(tags tt.Tags) []string {
+			t.Helper()
+			feed.Tags = tags
+			opts := Options{Registries: []*dmfr.Registry{{Feeds: []dmfr.Feed{feed}, Operators: []dmfr.Operator{operator}}}}
+			_, err := Sync(ctx, atx, oifTestAgencies(t, atx), opts)
+			require.NoError(t, err)
+			rows := []dmfr.OperatorAssociatedFeed{}
+			testdb.ShouldSelect(t, atx, &rows, "select * from current_operators_in_feed where feed_id = ?", feed.ID)
+			got := []string{}
+			for _, row := range rows {
+				kind := "generated"
+				if row.OperatorID.Valid {
+					kind = "atlas"
+				}
+				got = append(got, kind+":"+row.ResolvedGtfsAgencyID.Val)
+			}
+			slices.Sort(got)
+			return got
+		}
+		// The Atlas operator claims MB, and CT gets a generated operator.
+		assert.Equal(t, []string{"atlas:MB", "generated:CT"}, syncTags(tt.Tags{}))
+		// Excluding the feed leaves the Atlas operator without an agency, and CT without an operator.
+		assert.Equal(t, []string{"atlas:"}, syncTags(excluded))
+		// Including the feed again restores both.
+		assert.Equal(t, []string{"atlas:MB", "generated:CT"}, syncTags(tt.Tags{}))
 	})
 }
 

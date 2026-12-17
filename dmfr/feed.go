@@ -76,6 +76,12 @@ func (ent *Feed) Equal(other *Feed) bool {
 	return string(a1j) == string(a2j)
 }
 
+// ExcludeFromGlobal reports whether the feed's exclude_from_global_query tag is "true".
+func (ent *Feed) ExcludeFromGlobal() bool {
+	v, _ := ent.Tags.Get("exclude_from_global_query")
+	return v == "true"
+}
+
 // EntityID .
 func (ent *Feed) EntityID() string {
 	return strconv.Itoa(ent.ID)

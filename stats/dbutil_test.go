@@ -7,6 +7,7 @@ import (
 	"github.com/interline-io/transitland-lib/dmfr"
 	"github.com/interline-io/transitland-lib/internal/testdb"
 	"github.com/interline-io/transitland-lib/tldb"
+	"github.com/interline-io/transitland-lib/tt"
 )
 
 func TestEnsureFeedState(t *testing.T) {
@@ -56,6 +57,32 @@ func TestEnsureFeedState(t *testing.T) {
 			}
 			if fs.ID != existingFs.ID {
 				t.Errorf("expected same ID=%d, got %d", existingFs.ID, fs.ID)
+			}
+			return nil
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+	})
+
+	t.Run("takes exclude_from_global from the feed's tag", func(t *testing.T) {
+		err := testdb.TempSqlite(func(atx tldb.Adapter) error {
+			plain := testdb.CreateTestFeed(atx, "plain-feed")
+			tagged := dmfr.Feed{FeedID: "tagged-feed"}
+			tagged.Tags = tt.Tags{Option: tt.NewOption(map[string]string{"exclude_from_global_query": "true"})}
+			tagged.ID = testdb.MustInsert(atx, &tagged)
+			for _, tc := range []struct {
+				feedID  int
+				exclude bool
+			}{{plain.ID, false}, {tagged.ID, true}} {
+				if _, err := EnsureFeedState(ctx, atx, tc.feedID); err != nil {
+					t.Fatalf("unexpected error: %v", err)
+				}
+				var dbFs dmfr.FeedState
+				testdb.MustGet(atx, &dbFs, "SELECT * FROM feed_states WHERE feed_id = ?", tc.feedID)
+				if dbFs.ExcludeFromGlobal != tc.exclude {
+					t.Errorf("feed %d: expected exclude_from_global=%v, got %v", tc.feedID, tc.exclude, dbFs.ExcludeFromGlobal)
+				}
 			}
 			return nil
 		})

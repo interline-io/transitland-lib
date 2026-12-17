@@ -18,8 +18,9 @@ import (
 
 // Manager handles feed state and materialized table operations
 //
-// ActivateFeedVersion and DeactivateFeedVersion are self-transactional, joining the caller's
-// transaction if one is open, and SetActiveFeedVersions transacts per feed version through them.
+// ActivateFeedVersion, DeactivateFeedVersion and SetExcludeFromGlobal are self-transactional,
+// joining the caller's transaction if one is open, and SetActiveFeedVersions transacts per feed
+// version through the first two.
 // Other methods leave transactions to the caller.
 type Manager struct {
 	adapter tldb.Adapter
@@ -64,10 +65,17 @@ type feedStatePointers struct {
 
 func (m *Manager) getFeedStatePointers(ctx context.Context, feedID int) (feedStatePointers, error) {
 	var fs feedStatePointers
-	err := dbutil.Get(ctx, m.adapter.DBX(), m.adapter.Sqrl().
+	q := m.adapter.Sqrl().
 		Select("active_feed_version_id", "materialized_feed_version_id", "exclude_from_global").
 		From("feed_states").
-		Where(sq.Eq{"feed_id": feedID}), &fs)
+		Where(sq.Eq{"feed_id": feedID})
+	if m.adapter.SupportsRowLocks() {
+		// Lock the row until commit, before any change to the materialized tables: the read
+		// waits for a concurrent change to the feed to commit, and changes to one feed take
+		// their locks in the same order.
+		q = q.Suffix("FOR UPDATE")
+	}
+	err := dbutil.Get(ctx, m.adapter.DBX(), q, &fs)
 	if errors.Is(err, sql.ErrNoRows) {
 		// No feed_states row yet: no active/materialized version, not excluded.
 		return feedStatePointers{}, nil
@@ -155,6 +163,10 @@ func (m *Manager) deactivateFeedVersion(ctx context.Context, feedVersionID int) 
 // pointer and materialized tables: excluding dematerializes the active version, including
 // materializes it. Runs in a transaction.
 func (m *Manager) SetExcludeFromGlobal(ctx context.Context, feedID int, exclude bool) error {
+	log.For(ctx).Info().
+		Int("feed_id", feedID).
+		Bool("exclude_from_global", exclude).
+		Msg("Setting exclude_from_global")
 	return m.adapter.Tx(func(atx tldb.Adapter) error {
 		mm := &Manager{adapter: atx}
 		if _, err := mm.adapter.Sqrl().
