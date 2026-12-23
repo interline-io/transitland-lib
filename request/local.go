@@ -2,6 +2,7 @@ package request
 
 import (
 	"context"
+	"errors"
 	"io"
 	"os"
 	"path/filepath"
@@ -45,17 +46,29 @@ func (r Local) DownloadAuth(ctx context.Context, key string, auth dmfr.FeedAutho
 	return r.Download(ctx, key)
 }
 
+// ListKeys lists the keys that start with prefix, walking only the directory
+// that holds them.
 func (r *Local) ListKeys(ctx context.Context, prefix string) ([]string, error) {
-	// Get matching files
-	downloadKeys, err := findFiles(r.Directory, func(b string) bool {
-		return strings.HasPrefix(b, prefix)
-	})
+	// A missing store fails, and a directory missing from the store holds no
+	// keys.
+	if _, err := os.Stat(r.Directory); err != nil {
+		return nil, err
+	}
+	dir := filepath.Join(r.Directory, filepath.Dir(prefix))
+	if _, err := os.Stat(dir); errors.Is(err, os.ErrNotExist) {
+		return nil, nil
+	} else if err != nil {
+		return nil, err
+	}
+	fns, err := findFiles(dir, nil)
 	if err != nil {
 		return nil, err
 	}
 	var ret []string
-	for _, key := range downloadKeys {
-		ret = append(ret, stripDir(r.Directory, key))
+	for _, fn := range fns {
+		if key := stripDir(r.Directory, fn); strings.HasPrefix(key, prefix) {
+			ret = append(ret, key)
+		}
 	}
 	return ret, nil
 }
