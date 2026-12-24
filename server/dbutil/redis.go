@@ -9,6 +9,8 @@ import (
 	"github.com/go-redis/redis/v8"
 )
 
+// OpenRedis returns a client for a redis:// URL, which may carry a username
+// and password.
 func OpenRedis(v string) (*redis.Client, error) {
 	opts, err := getRedisOpts(v)
 	if err != nil {
@@ -21,7 +23,13 @@ func OpenRedis(v string) (*redis.Client, error) {
 func getRedisOpts(v string) (*redis.Options, error) {
 	a, err := url.Parse(v)
 	if err != nil {
-		return nil, err
+		// A *url.Error quotes the whole URL, password included, so keep only
+		// its cause.
+		var urlErr *url.Error
+		if errors.As(err, &urlErr) {
+			err = urlErr.Err
+		}
+		return nil, fmt.Errorf("invalid redis URL: %w", err)
 	}
 	if a.Scheme != "redis" {
 		return nil, errors.New("redis URL must begin with redis://")
@@ -40,5 +48,10 @@ func getRedisOpts(v string) (*redis.Options, error) {
 			return nil, err
 		}
 	}
-	return &redis.Options{Addr: addr, DB: dbNo, PoolSize: 50, MinIdleConns: 5}, nil
+	opts := &redis.Options{Addr: addr, DB: dbNo, PoolSize: 50, MinIdleConns: 5}
+	if a.User != nil {
+		opts.Username = a.User.Username()
+		opts.Password, _ = a.User.Password()
+	}
+	return opts, nil
 }
