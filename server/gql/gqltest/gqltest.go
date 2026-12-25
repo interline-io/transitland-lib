@@ -56,6 +56,13 @@ const ShapeDistance Capability = "ShapeDistance"
 // measured to each route's nearest stop.
 const RouteStopDistance Capability = "RouteStopDistance"
 
+// PreviousOnestopIDs is resolving onestop IDs from older versions of a feed.
+//
+// A find of the active versions' stops or routes resolves them with
+// allow_previous_onestop_ids, and a departures filter by route with
+// allow_previous_route_onestop_ids.
+const PreviousOnestopIDs Capability = "PreviousOnestopIDs"
+
 // caseGroup is a named set of cases, run against one client. The cases are
 // built from the config of the finder under test, so they can look up ids, and
 // configure, if set, sets the config's options for the group.
@@ -178,6 +185,11 @@ var (
 		RouteStopDistance: {
 			{name: "RouteResolver_Location", cases: routeResolverLocationRouteStopDistanceTestcases},
 		},
+		PreviousOnestopIDs: {
+			{name: "StopResolver_PreviousOnestopID", cases: stopResolverPreviousOnestopIDTestcases},
+			{name: "RouteResolver_PreviousOnestopID", cases: routeResolverPreviousOnestopIDTestcases},
+			{name: "StopResolver_StopTimes_PreviousRouteOnestopID", cases: stopResolverStopTimesPreviousRouteOnestopIDTestcases},
+		},
 	}
 	clockGroups = []clockGroup{
 		{name: "RouteResolver_Date", cases: routeResolverDateTestcases},
@@ -191,6 +203,11 @@ var (
 		{name: "RouteResolver_TripsAcrossFeedVersions", run: routeResolverTripsAcrossFeedVersionsTest},
 		{name: "StopResolver_ServiceWindowIsPerFeedVersion", run: stopResolverServiceWindowIsPerFeedVersionTest},
 		{name: "FeedVersionResolver_TableCursors", run: feedVersionResolverTableCursorsTest},
+	}
+	optionalTestGroups = map[Capability][]testGroup{
+		PreviousOnestopIDs: {
+			{name: "StopResolver_PreviousOnestopIDCursor", run: stopResolverPreviousOnestopIDCursorTest},
+		},
 	}
 	rtGroups = []rtGroup{
 		{name: "AgencyRT_Alerts", run: agencyRTAlertsTest},
@@ -248,13 +265,18 @@ func Run(t *testing.T, newConfig NewConfig, supports ...Capability) {
 	for _, g := range caseGroups {
 		runCaseGroup(t, newConfig, g)
 	}
-	for _, capability := range slices.Sorted(maps.Keys(optionalGroups)) {
+	capabilities := slices.Concat(slices.Collect(maps.Keys(optionalGroups)), slices.Collect(maps.Keys(optionalTestGroups)))
+	slices.Sort(capabilities)
+	for _, capability := range slices.Compact(capabilities) {
 		t.Run(string(capability), func(t *testing.T) {
 			if !slices.Contains(supports, capability) {
 				t.Skipf("finder does not support %s", capability)
 			}
 			for _, g := range optionalGroups[capability] {
 				runCaseGroup(t, newConfig, g)
+			}
+			for _, g := range optionalTestGroups[capability] {
+				runTestGroup(t, newConfig, g)
 			}
 		})
 	}

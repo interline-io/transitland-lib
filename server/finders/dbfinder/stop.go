@@ -62,18 +62,35 @@ func (f *Finder) FindStops(ctx context.Context, limit *int, after *model.Cursor,
 	return ents, nil
 }
 
-// previousStopIDsSelect finds the active stops with the feed and stop_id of a stop
-// that ever had one of the onestop IDs, for activeIDsByOnestopID.
-func previousStopIDsSelect(osids []string) sq.SelectBuilder {
-	hist := sq.StatementBuilder.
+// StopOnestopIDHistory returns the feed and stop_id of each stop that had one of
+// osids in any version of its feed, ordered by feed and stop_id.
+// It reads every feed, whatever the request's permissions.
+func (f *Finder) StopOnestopIDHistory(ctx context.Context, osids []string) ([]model.FeedEntityID, error) {
+	var ents []model.FeedEntityID
+	q := stopOnestopIDHistorySelect(osids).OrderBy("feed_versions.feed_id", "feed_version_stop_onestop_ids.entity_id")
+	if err := dbutil.Select(ctx, f.db, q, &ents); err != nil {
+		return nil, queryErr(ctx, err)
+	}
+	return ents, nil
+}
+
+// stopOnestopIDHistorySelect selects the feed and stop_id of each stop that had
+// one of the onestop IDs in any version of its feed.
+func stopOnestopIDHistorySelect(osids []string) sq.SelectBuilder {
+	return sq.StatementBuilder.
 		Select("feed_version_stop_onestop_ids.entity_id", "feed_versions.feed_id").
 		Distinct().
 		From("feed_version_stop_onestop_ids").
 		Join("feed_versions on feed_versions.id = feed_version_stop_onestop_ids.feed_version_id").
 		Where(In("feed_version_stop_onestop_ids.onestop_id", osids))
+}
+
+// previousStopIDsSelect finds the active stops with the feed and stop_id of a stop
+// that ever had one of the onestop IDs.
+func previousStopIDsSelect(osids []string) sq.SelectBuilder {
 	return sq.StatementBuilder.
 		Select("gtfs_stops.id").
-		FromSelect(hist, "hist").
+		FromSelect(stopOnestopIDHistorySelect(osids), "hist").
 		Join("feed_states on feed_states.feed_id = hist.feed_id").
 		Join("gtfs_stops on gtfs_stops.feed_version_id = feed_states.materialized_feed_version_id and gtfs_stops.stop_id = hist.entity_id")
 }
