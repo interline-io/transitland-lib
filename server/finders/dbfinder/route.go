@@ -51,18 +51,33 @@ func (f *Finder) FindRoutes(ctx context.Context, limit *int, after *model.Cursor
 	return ents, nil
 }
 
-// previousRouteIDsSelect finds the active routes with the feed and route_id of a
-// route that ever had one of the onestop IDs, for activeIDsByOnestopID.
-func previousRouteIDsSelect(osids []string) sq.SelectBuilder {
-	hist := sq.StatementBuilder.
+// RouteOnestopIDHistory returns the feed and route_id of each route that had one
+// of osids in any version of its feed.
+func (f *Finder) RouteOnestopIDHistory(ctx context.Context, osids []string) ([]model.FeedEntityID, error) {
+	var ents []model.FeedEntityID
+	if err := dbutil.Select(ctx, f.db, routeOnestopIDHistorySelect(osids), &ents); err != nil {
+		return nil, queryErr(ctx, err)
+	}
+	return ents, nil
+}
+
+// routeOnestopIDHistorySelect selects the feed and route_id of each route that
+// had one of the onestop IDs in any version of its feed.
+func routeOnestopIDHistorySelect(osids []string) sq.SelectBuilder {
+	return sq.StatementBuilder.
 		Select("feed_version_route_onestop_ids.entity_id", "feed_versions.feed_id").
 		Distinct().
 		From("feed_version_route_onestop_ids").
 		Join("feed_versions on feed_versions.id = feed_version_route_onestop_ids.feed_version_id").
 		Where(In("feed_version_route_onestop_ids.onestop_id", osids))
+}
+
+// previousRouteIDsSelect finds the active routes with the feed and route_id of a
+// route that ever had one of the onestop IDs, for activeIDsByOnestopID.
+func previousRouteIDsSelect(osids []string) sq.SelectBuilder {
 	return sq.StatementBuilder.
 		Select("gtfs_routes.id").
-		FromSelect(hist, "hist").
+		FromSelect(routeOnestopIDHistorySelect(osids), "hist").
 		Join("feed_states on feed_states.feed_id = hist.feed_id").
 		Join("gtfs_routes on gtfs_routes.feed_version_id = feed_states.materialized_feed_version_id and gtfs_routes.route_id = hist.entity_id")
 }

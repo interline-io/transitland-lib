@@ -10,6 +10,21 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+// Route 01's onestop ID changed between BART's versions, and both name its
+// route_id once.
+func TestFinder_RouteOnestopIDHistory(t *testing.T) {
+	ctx := context.Background()
+	f := NewFinder(testutil.MustOpenTestDB(t))
+	ba := "BA"
+	feeds, err := f.FindFeeds(ctx, nil, nil, nil, &model.FeedFilter{OnestopID: &ba})
+	if err != nil || len(feeds) != 1 {
+		t.Fatalf("feed BA: %v", err)
+	}
+	got, err := f.RouteOnestopIDHistory(ctx, []string{"r-9q9-antioch~sfia~millbrae", "r-9q9-pittsburg~baypoint~sfia~millbrae", "r-0000-nowhere"})
+	require.NoError(t, err)
+	require.Equal(t, []model.FeedEntityID{{FeedID: feeds[0].ID, EntityID: "01"}}, got)
+}
+
 // Exercises the active+materialized focus-pagination path, which had no coverage --
 // letting a broken cursor subquery (text route_id vs int id, and a missing geometry
 // column) survive. Asserts only that the query executes: it is the first test to run

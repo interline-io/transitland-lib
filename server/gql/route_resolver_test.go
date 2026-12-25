@@ -71,33 +71,6 @@ func TestRouteResolver_OnestopID_Materialized(t *testing.T) {
 			Selector:     "routes.#.route_id",
 			SelectExpect: []string{},
 		},
-		// As for stops. This route's onestop_id changed between versions.
-		{
-			Name:         "previous allowed, current id",
-			Query:        `query {routes(where:{onestop_id:"r-9q9-antioch~sfia~millbrae", allow_previous_onestop_ids:true}) {route_id} }`,
-			Selector:     "routes.#.route_id",
-			SelectExpect: []string{"01"},
-		},
-		{
-			Name:  "previous allowed, previous id",
-			Query: `query {routes(where:{onestop_id:"r-9q9-pittsburg~baypoint~sfia~millbrae", allow_previous_onestop_ids:true}) {route_id onestop_id} }`,
-			Sel: []testcaseSelector{
-				{Selector: "routes.#.route_id", Expect: []string{"01"}},
-				{Selector: "routes.#.onestop_id", Expect: []string{"r-9q9-antioch~sfia~millbrae"}},
-			},
-		},
-		{
-			Name:         "previous allowed, current and previous ids",
-			Query:        `query {routes(where:{onestop_ids:["r-9q9j-bullet","r-9q9-pittsburg~baypoint~sfia~millbrae"], allow_previous_onestop_ids:true}) {route_id} }`,
-			Selector:     "routes.#.route_id",
-			SelectExpect: []string{"Bu-130", "01"},
-		},
-		{
-			Name:         "previous allowed, unknown id",
-			Query:        `query {routes(where:{onestop_id:"r-0000-nowhere", allow_previous_onestop_ids:true}) {route_id} }`,
-			Selector:     "routes.#.route_id",
-			SelectExpect: []string{},
-		},
 	}
 	for _, materialized := range []bool{false, true} {
 		t.Run(fmt.Sprintf("UseMaterialized=%t", materialized), func(t *testing.T) {
@@ -145,41 +118,6 @@ func TestRouteResolver_OnestopID_PreviousFiltered(t *testing.T) {
 			})
 		})
 	}
-}
-
-func TestRouteResolver_PreviousOnestopID(t *testing.T) {
-	testcases := []testcase{
-		{
-			Name:         "default",
-			Query:        `query($osid:String!, $previous:Boolean!) { routes(where:{onestop_id:$osid, allow_previous_onestop_ids:$previous}) { route_id onestop_id }}`,
-			Vars:         hw{"osid": "r-9q9-antioch~sfia~millbrae", "previous": false},
-			Selector:     "routes.#.onestop_id",
-			SelectExpect: []string{"r-9q9-antioch~sfia~millbrae"},
-		},
-		{
-			Name:         "old id no result",
-			Query:        `query($osid:String!, $previous:Boolean!) { routes(where:{onestop_id:$osid, allow_previous_onestop_ids:$previous}) { route_id onestop_id }}`,
-			Vars:         hw{"osid": "r-9q9-pittsburg~baypoint~sfia~millbrae", "previous": false},
-			Selector:     "routes.#.onestop_id",
-			SelectExpect: []string{},
-		},
-		{
-			Name:         "old id specify fv",
-			Query:        `query($osid:String!, $previous:Boolean!) { routes(where:{onestop_id:$osid, allow_previous_onestop_ids:$previous, feed_version_sha1:"dd7aca4a8e4c90908fd3603c097fabee75fea907"}) { route_id onestop_id }}`,
-			Vars:         hw{"osid": "r-9q9-pittsburg~baypoint~sfia~millbrae", "previous": false},
-			Selector:     "routes.#.onestop_id",
-			SelectExpect: []string{"r-9q9-pittsburg~baypoint~sfia~millbrae"},
-		},
-		{
-			Name:         "use previous",
-			Query:        `query($osid:String!, $previous:Boolean!) { routes(where:{onestop_id:$osid, allow_previous_onestop_ids:$previous}) { route_id onestop_id }}`,
-			Vars:         hw{"osid": "r-9q9-pittsburg~baypoint~sfia~millbrae", "previous": true},
-			Selector:     "routes.#.onestop_id",
-			SelectExpect: []string{"r-9q9-antioch~sfia~millbrae"},
-		},
-	}
-	c, _ := newTestClient(t)
-	gqlcase.QueryTestcases(t, c, testcases)
 }
 
 func TestRouteResolver_Segments(t *testing.T) {

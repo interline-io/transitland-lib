@@ -23,6 +23,13 @@ type FVEntityID struct {
 	EntityID      string
 }
 
+// FeedEntityID pairs a feed with a GTFS entity id, for an entity named by its
+// GTFS id in any of the feed's versions.
+type FeedEntityID struct {
+	FeedID   int    `db:"feed_id"`
+	EntityID string `db:"entity_id"`
+}
+
 // Finder provides all necessary database methods
 type Finder interface {
 	PermFinder
