@@ -63,10 +63,12 @@ func (f *Finder) FindStops(ctx context.Context, limit *int, after *model.Cursor,
 }
 
 // StopOnestopIDHistory returns the feed and stop_id of each stop that had one of
-// osids in any version of its feed.
+// osids in any version of its feed, ordered by feed and stop_id.
+// It reads every feed, whatever the request's permissions.
 func (f *Finder) StopOnestopIDHistory(ctx context.Context, osids []string) ([]model.FeedEntityID, error) {
 	var ents []model.FeedEntityID
-	if err := dbutil.Select(ctx, f.db, stopOnestopIDHistorySelect(osids), &ents); err != nil {
+	q := stopOnestopIDHistorySelect(osids).OrderBy("feed_versions.feed_id", "feed_version_stop_onestop_ids.entity_id")
+	if err := dbutil.Select(ctx, f.db, q, &ents); err != nil {
 		return nil, queryErr(ctx, err)
 	}
 	return ents, nil
@@ -84,7 +86,7 @@ func stopOnestopIDHistorySelect(osids []string) sq.SelectBuilder {
 }
 
 // previousStopIDsSelect finds the active stops with the feed and stop_id of a stop
-// that ever had one of the onestop IDs, for activeIDsByOnestopID.
+// that ever had one of the onestop IDs.
 func previousStopIDsSelect(osids []string) sq.SelectBuilder {
 	return sq.StatementBuilder.
 		Select("gtfs_stops.id").

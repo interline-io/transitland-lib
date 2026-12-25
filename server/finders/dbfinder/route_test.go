@@ -17,9 +17,8 @@ func TestFinder_RouteOnestopIDHistory(t *testing.T) {
 	f := NewFinder(testutil.MustOpenTestDB(t))
 	ba := "BA"
 	feeds, err := f.FindFeeds(ctx, nil, nil, nil, &model.FeedFilter{OnestopID: &ba})
-	if err != nil || len(feeds) != 1 {
-		t.Fatalf("feed BA: %v", err)
-	}
+	require.NoError(t, err)
+	require.Len(t, feeds, 1)
 	got, err := f.RouteOnestopIDHistory(ctx, []string{"r-9q9-antioch~sfia~millbrae", "r-9q9-pittsburg~baypoint~sfia~millbrae", "r-0000-nowhere"})
 	require.NoError(t, err)
 	require.Equal(t, []model.FeedEntityID{{FeedID: feeds[0].ID, EntityID: "01"}}, got)

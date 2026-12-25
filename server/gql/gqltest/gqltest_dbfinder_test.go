@@ -24,14 +24,19 @@ func TestDBFinder(t *testing.T) {
 	Run(t, dbfinderConfig(testconfig.Options{}), Spatial, Realtime, Census, Places, ShapeDistance, PreviousOnestopIDs)
 }
 
-// TestDBFinder_Materialized runs the previous onestop ID groups again over the
-// materialized tables, which carry each active entity's current onestop ID.
-// Their results must not change.
+// TestDBFinder_Materialized runs the previous onestop ID cases for stops and
+// routes again over the materialized tables, which carry each active entity's
+// current onestop ID. Their results must not change.
 func TestDBFinder_Materialized(t *testing.T) {
+	raiseMaxLimit(t)
 	newConfig := dbfinderConfig(testconfig.Options{UseMaterialized: true})
-	for _, g := range optionalGroups[PreviousOnestopIDs] {
+	for _, g := range []caseGroup{
+		{name: "StopResolver_PreviousOnestopID", cases: stopResolverPreviousOnestopIDTestcases},
+		{name: "RouteResolver_PreviousOnestopID", cases: routeResolverPreviousOnestopIDTestcases},
+	} {
 		runCaseGroup(t, newConfig, g)
 	}
+	runTestGroup(t, newConfig, testGroup{name: "StopResolver_PreviousOnestopIDCursor", run: stopResolverPreviousOnestopIDCursorTest})
 }
 
 // TestDBFinder_MaterializedDepartures runs the groups that query stop times on

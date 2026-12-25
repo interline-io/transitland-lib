@@ -52,10 +52,12 @@ func (f *Finder) FindRoutes(ctx context.Context, limit *int, after *model.Cursor
 }
 
 // RouteOnestopIDHistory returns the feed and route_id of each route that had one
-// of osids in any version of its feed.
+// of osids in any version of its feed, ordered by feed and route_id.
+// It reads every feed, whatever the request's permissions.
 func (f *Finder) RouteOnestopIDHistory(ctx context.Context, osids []string) ([]model.FeedEntityID, error) {
 	var ents []model.FeedEntityID
-	if err := dbutil.Select(ctx, f.db, routeOnestopIDHistorySelect(osids), &ents); err != nil {
+	q := routeOnestopIDHistorySelect(osids).OrderBy("feed_versions.feed_id", "feed_version_route_onestop_ids.entity_id")
+	if err := dbutil.Select(ctx, f.db, q, &ents); err != nil {
 		return nil, queryErr(ctx, err)
 	}
 	return ents, nil
@@ -73,7 +75,7 @@ func routeOnestopIDHistorySelect(osids []string) sq.SelectBuilder {
 }
 
 // previousRouteIDsSelect finds the active routes with the feed and route_id of a
-// route that ever had one of the onestop IDs, for activeIDsByOnestopID.
+// route that ever had one of the onestop IDs.
 func previousRouteIDsSelect(osids []string) sq.SelectBuilder {
 	return sq.StatementBuilder.
 		Select("gtfs_routes.id").

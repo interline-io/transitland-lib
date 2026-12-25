@@ -61,7 +61,7 @@ func stopResolverPreviousOnestopIDTestcases(t testing.TB, cfg model.Config) []te
 			SelectExpect: []string{},
 		},
 		{
-			Name:         "old id no specify fv",
+			Name:         "old id specify fv",
 			Query:        `query($osid:String!, $previous:Boolean!) { stops(where:{onestop_id:$osid, allow_previous_onestop_ids:$previous, feed_version_sha1:"dd7aca4a8e4c90908fd3603c097fabee75fea907"}) { stop_id onestop_id }}`,
 			Vars:         hw{"osid": "s-9q9nfswzpg-fruitvale", "previous": false},
 			Selector:     "stops.#.onestop_id",
@@ -178,7 +178,7 @@ func stopResolverStopTimesPreviousRouteOnestopIDTestcases(t testing.TB, cfg mode
 // Stops found with previous IDs allowed page like any others.
 func stopResolverPreviousOnestopIDCursorTest(t *testing.T, c *client.Client, cfg model.Config) {
 	osid := "s-9q9p1wxf72-macarthur"
-	ents, err := cfg.Finder.FindStops(context.Background(), nil, nil, nil, &model.StopFilter{OnestopID: &osid})
+	ents, err := cfg.Finder.FindStops(model.WithConfig(context.Background(), cfg), nil, nil, nil, &model.StopFilter{OnestopID: &osid})
 	if err != nil {
 		t.Fatal(err)
 	}
