@@ -101,6 +101,51 @@ func tripResolverTestcases(t testing.TB, cfg model.Config) []testcase {
 			Selector:     "trips.#.trip_id",
 			SelectExpect: []string{"3850526WKDY"},
 		},
+		// route_onestop_ids. Caltrain's bullet runs 26 trips, 22 of them on
+		// weekdays, and its limited 42.
+		{
+			Name:  "where route_onestop_ids",
+			Query: `query{trips(where:{route_onestop_ids:["r-9q9j-bullet"]}){trip_id route{route_id}}}`,
+			Sel: []testcaseSelector{
+				{Selector: "trips.#.trip_id", ExpectCount: 26},
+				{Selector: "trips.#.route.route_id", ExpectUnique: []string{"Bu-130"}},
+			},
+		},
+		{
+			Name:  "where route_onestop_ids takes the union of routes",
+			Query: `query{trips(where:{route_onestop_ids:["r-9q9j-bullet","r-9q9-limited"]}){trip_id route{route_id}}}`,
+			Sel: []testcaseSelector{
+				{Selector: "trips.#.trip_id", ExpectCount: 68},
+				{Selector: "trips.#.route.route_id", ExpectUnique: []string{"Bu-130", "Li-130"}},
+			},
+		},
+		{
+			Name:   "where route_onestop_ids matching no route",
+			Query:  `query{trips(where:{route_onestop_ids:["r-9q9-none"]}){trip_id}}`,
+			Expect: `{"trips":[]}`,
+		},
+		{
+			Name:   "where route_onestop_ids and route_ids must both match",
+			Query:  `query($route_ids:[Int!]){trips(where:{route_ids:$route_ids,route_onestop_ids:["r-9q9j-bullet"]}){trip_id}}`,
+			Vars:   hw{"route_ids": []int{findActiveRouteID(t, cfg, "CT", "Li-130")}},
+			Expect: `{"trips":[]}`,
+		},
+		{
+			Name:  "where route_onestop_ids and service_date",
+			Query: `query{trips(where:{route_onestop_ids:["r-9q9j-bullet"],service_date:"2018-05-30"}){trip_id route{route_id}}}`,
+			Sel: []testcaseSelector{
+				{Selector: "trips.#.trip_id", ExpectCount: 22},
+				{Selector: "trips.#.route.route_id", ExpectUnique: []string{"Bu-130"}},
+			},
+		},
+		{
+			Name:  "feed version trips where route_onestop_ids",
+			Query: `query{feed_versions(where:{sha1:"d2813c293bcfd7a97dde599527ae6c62c98e66c6"}){trips(where:{route_onestop_ids:["r-9q9j-bullet"]}){trip_id route{route_id}}}}`,
+			Sel: []testcaseSelector{
+				{Selector: "feed_versions.0.trips.#.trip_id", ExpectCount: 26},
+				{Selector: "feed_versions.0.trips.#.route.route_id", ExpectUnique: []string{"Bu-130"}},
+			},
+		},
 		{
 			Name:  "where service_date",
 			Query: `query{trips(where:{feed_onestop_id:"CT",service_date:"2018-05-29"}){trip_id}}`,
