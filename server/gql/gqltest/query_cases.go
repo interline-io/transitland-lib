@@ -1,6 +1,9 @@
 package gqltest
 
 import (
+	"context"
+	"slices"
+	"strconv"
 	"testing"
 
 	"github.com/99designs/gqlgen/client"
@@ -113,4 +116,118 @@ func queryResolverIDsLimitTest(t *testing.T, c *client.Client, cfg model.Config)
 			})
 		})
 	}
+}
+
+// queryResolverIDsPermissionsTest names records of the private feed EG and of a
+// public feed by id: each list returns only the public feed's records.
+func queryResolverIDsPermissionsTest(t *testing.T, c *client.Client, cfg model.Config) {
+	// The suite's client reads only public feeds; the lookups read every feed.
+	ctx := model.WithPermFilter(model.WithConfig(context.Background(), cfg), &model.PermFilter{IsGlobalAdmin: true})
+	limit := 5
+	lists := []struct {
+		name     string
+		query    string
+		selector string
+		find     func(feed string) ([]int, error) // ids of some of a feed's records
+	}{
+		{
+			name:     "agencies",
+			query:    `query($ids: [Int!]) { agencies(ids: $ids) { id } }`,
+			selector: "agencies.#.id",
+			find: func(feed string) ([]int, error) {
+				ents, err := cfg.Finder.FindAgencies(ctx, &limit, nil, nil, &model.AgencyFilter{FeedOnestopID: &feed})
+				return idsOf(ents, func(e *model.Agency) int { return e.ID }), err
+			},
+		},
+		{
+			name:     "routes",
+			query:    `query($ids: [Int!]) { routes(ids: $ids) { id } }`,
+			selector: "routes.#.id",
+			find: func(feed string) ([]int, error) {
+				ents, err := cfg.Finder.FindRoutes(ctx, &limit, nil, nil, &model.RouteFilter{FeedOnestopID: &feed})
+				return idsOf(ents, func(e *model.Route) int { return e.ID }), err
+			},
+		},
+		{
+			name:     "stops",
+			query:    `query($ids: [Int!]) { stops(ids: $ids) { id } }`,
+			selector: "stops.#.id",
+			find: func(feed string) ([]int, error) {
+				ents, err := cfg.Finder.FindStops(ctx, &limit, nil, nil, &model.StopFilter{FeedOnestopID: &feed})
+				return idsOf(ents, func(e *model.Stop) int { return e.ID }), err
+			},
+		},
+		{
+			name:     "trips",
+			query:    `query($ids: [Int!]) { trips(ids: $ids) { id } }`,
+			selector: "trips.#.id",
+			find: func(feed string) ([]int, error) {
+				ents, err := cfg.Finder.FindTrips(ctx, &limit, nil, nil, &model.TripFilter{FeedOnestopID: &feed})
+				return idsOf(ents, func(e *model.Trip) int { return e.ID }), err
+			},
+		},
+		{
+			name:     "feeds",
+			query:    `query($ids: [Int!]) { feeds(ids: $ids) { id } }`,
+			selector: "feeds.#.id",
+			find: func(feed string) ([]int, error) {
+				ents, err := cfg.Finder.FindFeeds(ctx, &limit, nil, nil, &model.FeedFilter{OnestopID: &feed})
+				return idsOf(ents, func(e *model.Feed) int { return e.ID }), err
+			},
+		},
+		{
+			name:     "feed versions",
+			query:    `query($ids: [Int!]) { feed_versions(ids: $ids) { id } }`,
+			selector: "feed_versions.#.id",
+			find: func(feed string) ([]int, error) {
+				ents, err := cfg.Finder.FindFeedVersions(ctx, &limit, nil, nil, &model.FeedVersionFilter{FeedOnestopID: &feed})
+				return idsOf(ents, func(e *model.FeedVersion) int { return e.ID }), err
+			},
+		},
+		{
+			name:     "operators",
+			query:    `query($ids: [Int!]) { operators(ids: $ids) { id } }`,
+			selector: "operators.#.id",
+			find: func(feed string) ([]int, error) {
+				ents, err := cfg.Finder.FindOperators(ctx, &limit, nil, nil, &model.OperatorFilter{FeedOnestopID: &feed})
+				return idsOf(ents, func(e *model.Operator) int { return e.ID }), err
+			},
+		},
+	}
+	for _, list := range lists {
+		t.Run(list.name, func(t *testing.T) {
+			private, err := list.find("EG")
+			if err != nil {
+				t.Fatal(err)
+			}
+			public, err := list.find("BA")
+			if err != nil {
+				t.Fatal(err)
+			}
+			// Without records of each feed, the case would pass without the filter.
+			if len(private) == 0 || len(public) == 0 {
+				t.Fatalf("found %d EG and %d BA records, need some of each", len(private), len(public))
+			}
+			var want []string
+			for _, id := range public {
+				want = append(want, strconv.Itoa(id))
+			}
+			gqlcase.QueryTestcase(t, c, testcase{
+				Name:         list.name,
+				Query:        list.query,
+				Vars:         hw{"ids": slices.Concat(private, public)},
+				Selector:     list.selector,
+				SelectExpect: want,
+			})
+		})
+	}
+}
+
+// idsOf returns the id of each of ents.
+func idsOf[T any](ents []T, id func(T) int) []int {
+	out := make([]int, len(ents))
+	for i, ent := range ents {
+		out[i] = id(ent)
+	}
+	return out
 }

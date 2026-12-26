@@ -204,6 +204,7 @@ var (
 		{name: "StopResolver_ServiceWindowIsPerFeedVersion", run: stopResolverServiceWindowIsPerFeedVersionTest},
 		{name: "FeedVersionResolver_TableCursors", run: feedVersionResolverTableCursorsTest},
 		{name: "QueryResolver_IDsLimit", run: queryResolverIDsLimitTest},
+		{name: "QueryResolver_IDsPermissions", run: queryResolverIDsPermissionsTest},
 	}
 	optionalTestGroups = map[Capability][]testGroup{
 		PreviousOnestopIDs: {
