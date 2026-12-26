@@ -41,7 +41,7 @@ type RouteRequest struct {
 	RouteKey            string    `json:"route_key"`
 	AgencyKey           string    `json:"agency_key"`
 	RouteID             string    `json:"route_id"`
-	RouteType           string    `json:"route_type"`
+	RouteType           *int      `json:"route_type,string"`
 	RouteTypes          string    `json:"route_types"`
 	OnestopID           string    `json:"onestop_id"`
 	OperatorOnestopID   string    `json:"operator_onestop_id"`
@@ -158,6 +158,11 @@ func (r RouteRequest) RequestInfo() RequestInfo {
 // ResponseKey returns the GraphQL response entity key.
 func (r RouteRequest) ResponseKey() string { return "routes" }
 
+// Validate checks the route types the request passes on.
+func (r RouteRequest) Validate() error {
+	return checkIntsParam("route_types", r.RouteTypes)
+}
+
 // Query returns a GraphQL query string and variables.
 func (r RouteRequest) Query(ctx context.Context) (string, map[string]interface{}) {
 	// These formats will need geometries included
@@ -197,8 +202,8 @@ func (r RouteRequest) Query(ctx context.Context) (string, map[string]interface{}
 	if r.RouteID != "" {
 		where["route_id"] = r.RouteID
 	}
-	if r.RouteType != "" {
-		where["route_type"] = r.RouteType
+	if r.RouteType != nil {
+		where["route_type"] = *r.RouteType
 	}
 	if r.RouteTypes != "" {
 		where["route_types"] = commaSplit(r.RouteTypes)

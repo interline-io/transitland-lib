@@ -3,10 +3,12 @@ package rest
 import (
 	"context"
 	_ "embed"
+	"fmt"
 	"strconv"
 	"strings"
 
 	oa "github.com/getkin/kin-openapi/openapi3"
+	"github.com/interline-io/transitland-lib/server/model"
 )
 
 //go:embed feed_request.gql
@@ -102,6 +104,17 @@ func (r FeedRequest) RequestInfo() RequestInfo {
 // ResponseKey .
 func (r FeedRequest) ResponseKey() string {
 	return "feeds"
+}
+
+// Validate checks the spec and URL type the request passes on.
+func (r FeedRequest) Validate() error {
+	if r.Spec != "" && !model.FeedSpecTypes(checkFeedSpecFilterValue(r.Spec)).IsValid() {
+		return fmt.Errorf("spec %q is not a feed spec", r.Spec)
+	}
+	if r.URLType != "" && !model.FeedSourceURLTypes(r.URLType).IsValid() {
+		return fmt.Errorf("url_type %q is not a feed source URL type", r.URLType)
+	}
+	return nil
 }
 
 // Query returns a GraphQL query string and variables.

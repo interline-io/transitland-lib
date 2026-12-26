@@ -8,8 +8,6 @@ import (
 	"strings"
 
 	oa "github.com/getkin/kin-openapi/openapi3"
-	"github.com/interline-io/transitland-lib/server/model"
-	"github.com/interline-io/transitland-lib/tt"
 )
 
 //go:embed route_pattern_request.gql
@@ -99,12 +97,12 @@ func (r RoutePatternRequest) Validate() error {
 		return errors.New("route_key is required")
 	}
 	if r.RelativeDate != "" {
-		if !model.RelativeDate(strings.ToUpper(r.RelativeDate)).IsValid() {
-			return fmt.Errorf("relative_date %q is not a relative date", r.RelativeDate)
+		if err := checkRelativeDateParam(r.RelativeDate); err != nil {
+			return err
 		}
 	} else if r.ServiceDate != "" {
-		if _, err := tt.ParseDate(r.ServiceDate); err != nil {
-			return fmt.Errorf("service_date %q is not a date in YYYY-MM-DD form", r.ServiceDate)
+		if err := checkDateParam("service_date", r.ServiceDate); err != nil {
+			return err
 		}
 	} else {
 		return errors.New("service_date or relative_date is required")

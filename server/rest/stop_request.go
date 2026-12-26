@@ -115,6 +115,11 @@ func (r StopRequest) RequestInfo() RequestInfo {
 // ResponseKey returns the GraphQL response entity key.
 func (r StopRequest) ResponseKey() string { return "stops" }
 
+// Validate checks the route types the request passes on.
+func (r StopRequest) Validate() error {
+	return checkIntsParam("served_by_route_types", r.ServedByRouteTypes)
+}
+
 // Query returns a GraphQL query string and variables.
 func (r StopRequest) Query(ctx context.Context) (string, map[string]any) {
 	if r.StopKey == "" {
