@@ -22,6 +22,7 @@ func censusResolverTestcases(t testing.TB, cfg model.Config) []testcase {
 	tracts := findCensusGeographies(t, cfg, "tract")
 	counties := findCensusGeographies(t, cfg, "county")
 	geographyId := censusGeography(t, tracts, "1400000US06001403000").ID
+	tigerDatasetId := findCensusDataset(t, cfg, "tiger2024").ID
 	bartFtvlStopId := findActiveStopID(t, cfg, "BA", "FTVL")
 	bartMcarStopId := findActiveStopID(t, cfg, "BA", "MCAR")
 	alamedaCountyId := censusGeography(t, counties, "0500000US06001").ID
@@ -83,6 +84,12 @@ func censusResolverTestcases(t testing.TB, cfg model.Config) []testcase {
 			Name:   "dataset filter by search",
 			Query:  `query { census_datasets(where:{search:"tiger"}) {name } }`,
 			Vars:   vars,
+			Expect: `{"census_datasets":[{"name":"tiger2024"}]}`,
+		},
+		{
+			Name:   "dataset filter by ids",
+			Query:  `query($ids: [Int!]) { census_datasets(ids: $ids) {name} }`,
+			Vars:   hw{"ids": []int{tigerDatasetId}},
 			Expect: `{"census_datasets":[{"name":"tiger2024"}]}`,
 		},
 		// Dataset layers
@@ -1454,18 +1461,25 @@ func testSelectedFields(t *testing.T, jj string, fields map[string]string) {
 	}
 }
 
+// findCensusDataset returns the census dataset with this name.
+func findCensusDataset(t testing.TB, cfg model.Config, name string) *model.CensusDataset {
+	t.Helper()
+	ctx := model.WithConfig(context.Background(), cfg)
+	datasets, err := cfg.Finder.FindCensusDatasets(ctx, nil, nil, nil, &model.CensusDatasetFilter{Name: &name})
+	if err != nil {
+		t.Fatal(err)
+	}
+	needAtLeast(t, 1, "census datasets named "+name, datasets)
+	return datasets[0]
+}
+
 // findCensusGeographies returns the tiger2024 geographies in a layer by geoid,
 // with their geometries.
 func findCensusGeographies(t testing.TB, cfg model.Config, layer string) map[string]*model.CensusGeography {
 	t.Helper()
 	ctx := model.WithConfig(context.Background(), cfg)
-	dataset := "tiger2024"
-	datasets, err := cfg.Finder.FindCensusDatasets(ctx, nil, nil, nil, &model.CensusDatasetFilter{Name: &dataset})
-	if err != nil {
-		t.Fatal(err)
-	}
-	needAtLeast(t, 1, "census datasets named "+dataset, datasets)
-	groups, err := cfg.Finder.CensusGeographiesByDatasetIDs(ctx, nil, &model.CensusDatasetGeographyFilter{Layer: &layer}, model.CensusGeographySelect{Geometry: true}, []int{datasets[0].ID})
+	dataset := findCensusDataset(t, cfg, "tiger2024")
+	groups, err := cfg.Finder.CensusGeographiesByDatasetIDs(ctx, nil, &model.CensusDatasetGeographyFilter{Layer: &layer}, model.CensusGeographySelect{Geometry: true}, []int{dataset.ID})
 	if err != nil {
 		t.Fatal(err)
 	}

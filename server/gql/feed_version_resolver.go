@@ -33,19 +33,51 @@ func (r *feedVersionResolver) Trips(ctx context.Context, obj *model.FeedVersion,
 }
 
 func (r *feedVersionResolver) Pathways(ctx context.Context, obj *model.FeedVersion, limit *int, after *int, where *model.PathwayFilter) ([]*model.Pathway, error) {
-	return LoaderFor(ctx).PathwaysByFeedVersionIDs.Load(ctx, feedVersionTableParam[*model.PathwayFilter]{FeedVersionID: obj.ID, Limit: resolverCheckLimitMax(limit, RESOLVER_GTFS_TABLE_MAXLIMIT), After: checkCursor(after), Where: where})()
+	var ids []int
+	if where != nil {
+		ids = where.Ids
+	}
+	lim, err := resolverCheckLimitIDs(limit, ids, RESOLVER_GTFS_TABLE_MAXLIMIT)
+	if err != nil {
+		return nil, err
+	}
+	return LoaderFor(ctx).PathwaysByFeedVersionIDs.Load(ctx, feedVersionTableParam[*model.PathwayFilter]{FeedVersionID: obj.ID, Limit: lim, After: checkCursor(after), Where: where})()
 }
 
 func (r *feedVersionResolver) Levels(ctx context.Context, obj *model.FeedVersion, limit *int, after *int, where *model.LevelFilter) ([]*model.Level, error) {
-	return LoaderFor(ctx).LevelsByFeedVersionIDs.Load(ctx, feedVersionTableParam[*model.LevelFilter]{FeedVersionID: obj.ID, Limit: resolverCheckLimitMax(limit, RESOLVER_GTFS_TABLE_MAXLIMIT), After: checkCursor(after), Where: where})()
+	var ids []int
+	if where != nil {
+		ids = where.Ids
+	}
+	lim, err := resolverCheckLimitIDs(limit, ids, RESOLVER_GTFS_TABLE_MAXLIMIT)
+	if err != nil {
+		return nil, err
+	}
+	return LoaderFor(ctx).LevelsByFeedVersionIDs.Load(ctx, feedVersionTableParam[*model.LevelFilter]{FeedVersionID: obj.ID, Limit: lim, After: checkCursor(after), Where: where})()
 }
 
 func (r *feedVersionResolver) Frequencies(ctx context.Context, obj *model.FeedVersion, limit *int, after *int, where *model.FrequencyFilter) ([]*model.Frequency, error) {
-	return LoaderFor(ctx).FrequenciesByFeedVersionIDs.Load(ctx, feedVersionTableParam[*model.FrequencyFilter]{FeedVersionID: obj.ID, Limit: resolverCheckLimitMax(limit, RESOLVER_GTFS_TABLE_MAXLIMIT), After: checkCursor(after), Where: where})()
+	var ids []int
+	if where != nil {
+		ids = where.Ids
+	}
+	lim, err := resolverCheckLimitIDs(limit, ids, RESOLVER_GTFS_TABLE_MAXLIMIT)
+	if err != nil {
+		return nil, err
+	}
+	return LoaderFor(ctx).FrequenciesByFeedVersionIDs.Load(ctx, feedVersionTableParam[*model.FrequencyFilter]{FeedVersionID: obj.ID, Limit: lim, After: checkCursor(after), Where: where})()
 }
 
 func (r *feedVersionResolver) Transfers(ctx context.Context, obj *model.FeedVersion, limit *int, after *int, where *model.TransferFilter) ([]*model.Transfer, error) {
-	return LoaderFor(ctx).TransfersByFeedVersionIDs.Load(ctx, feedVersionTableParam[*model.TransferFilter]{FeedVersionID: obj.ID, Limit: resolverCheckLimitMax(limit, RESOLVER_GTFS_TABLE_MAXLIMIT), After: checkCursor(after), Where: where})()
+	var ids []int
+	if where != nil {
+		ids = where.Ids
+	}
+	lim, err := resolverCheckLimitIDs(limit, ids, RESOLVER_GTFS_TABLE_MAXLIMIT)
+	if err != nil {
+		return nil, err
+	}
+	return LoaderFor(ctx).TransfersByFeedVersionIDs.Load(ctx, feedVersionTableParam[*model.TransferFilter]{FeedVersionID: obj.ID, Limit: lim, After: checkCursor(after), Where: where})()
 }
 
 func (r *feedVersionResolver) Feed(ctx context.Context, obj *model.FeedVersion) (*model.Feed, error) {
@@ -89,19 +121,51 @@ func (r *feedVersionResolver) FeedInfos(ctx context.Context, obj *model.FeedVers
 }
 
 func (r *feedVersionResolver) Translations(ctx context.Context, obj *model.FeedVersion, limit *int, after *int, where *model.TranslationFilter) ([]*model.Translation, error) {
-	return LoaderFor(ctx).TranslationsByFeedVersionIDs.Load(ctx, feedVersionTableParam[*model.TranslationFilter]{FeedVersionID: obj.ID, Limit: resolverCheckLimitMax(limit, RESOLVER_GTFS_TABLE_MAXLIMIT), After: checkCursor(after), Where: where})()
+	var ids []int
+	if where != nil {
+		ids = where.Ids
+	}
+	lim, err := resolverCheckLimitIDs(limit, ids, RESOLVER_GTFS_TABLE_MAXLIMIT)
+	if err != nil {
+		return nil, err
+	}
+	return LoaderFor(ctx).TranslationsByFeedVersionIDs.Load(ctx, feedVersionTableParam[*model.TranslationFilter]{FeedVersionID: obj.ID, Limit: lim, After: checkCursor(after), Where: where})()
 }
 
 func (r *feedVersionResolver) Attributions(ctx context.Context, obj *model.FeedVersion, limit *int, after *int, where *model.AttributionFilter) ([]*model.Attribution, error) {
-	return LoaderFor(ctx).AttributionsByFeedVersionIDs.Load(ctx, feedVersionTableParam[*model.AttributionFilter]{FeedVersionID: obj.ID, Limit: resolverCheckLimitMax(limit, RESOLVER_GTFS_TABLE_MAXLIMIT), After: checkCursor(after), Where: where})()
+	var ids []int
+	if where != nil {
+		ids = where.Ids
+	}
+	lim, err := resolverCheckLimitIDs(limit, ids, RESOLVER_GTFS_TABLE_MAXLIMIT)
+	if err != nil {
+		return nil, err
+	}
+	return LoaderFor(ctx).AttributionsByFeedVersionIDs.Load(ctx, feedVersionTableParam[*model.AttributionFilter]{FeedVersionID: obj.ID, Limit: lim, After: checkCursor(after), Where: where})()
 }
 
 func (r *feedVersionResolver) Locations(ctx context.Context, obj *model.FeedVersion, limit *int, where *model.LocationFilter) ([]*model.Location, error) {
-	return LoaderFor(ctx).LocationsByFeedVersionIDs.Load(ctx, locationLoaderParam{FeedVersionID: obj.ID, Limit: resolverCheckLimitMax(limit, RESOLVER_LOCATION_MAXLIMIT), Where: where})()
+	var ids []int
+	if where != nil {
+		ids = where.Ids
+	}
+	lim, err := resolverCheckLimitIDs(limit, ids, RESOLVER_LOCATION_MAXLIMIT)
+	if err != nil {
+		return nil, err
+	}
+	return LoaderFor(ctx).LocationsByFeedVersionIDs.Load(ctx, locationLoaderParam{FeedVersionID: obj.ID, Limit: lim, Where: where})()
 }
 
 func (r *feedVersionResolver) BookingRules(ctx context.Context, obj *model.FeedVersion, limit *int, where *model.BookingRuleFilter) ([]*model.BookingRule, error) {
-	return LoaderFor(ctx).BookingRulesByFeedVersionIDs.Load(ctx, bookingRuleLoaderParam{FeedVersionID: obj.ID, Limit: resolverCheckLimit(limit), Where: where})()
+	var ids []int
+	if where != nil {
+		ids = where.Ids
+	}
+	lim, err := resolverCheckLimitIDs(limit, ids, RESOLVER_MAXLIMIT)
+	if err != nil {
+		return nil, err
+	}
+	return LoaderFor(ctx).BookingRulesByFeedVersionIDs.Load(ctx, bookingRuleLoaderParam{FeedVersionID: obj.ID, Limit: lim, Where: where})()
 }
 
 func (r *feedVersionResolver) FareAttributes(ctx context.Context, obj *model.FeedVersion, limit *int, after *int) ([]*model.FareAttribute, error) {
@@ -145,7 +209,15 @@ func (r *feedVersionResolver) Areas(ctx context.Context, obj *model.FeedVersion,
 }
 
 func (r *feedVersionResolver) StopAreas(ctx context.Context, obj *model.FeedVersion, limit *int, after *int, where *model.StopAreaFilter) ([]*model.StopArea, error) {
-	return LoaderFor(ctx).StopAreasByFeedVersionIDs.Load(ctx, feedVersionTableParam[*model.StopAreaFilter]{FeedVersionID: obj.ID, Limit: resolverCheckLimitMax(limit, RESOLVER_GTFS_TABLE_MAXLIMIT), After: checkCursor(after), Where: where})()
+	var ids []int
+	if where != nil {
+		ids = where.Ids
+	}
+	lim, err := resolverCheckLimitIDs(limit, ids, RESOLVER_GTFS_TABLE_MAXLIMIT)
+	if err != nil {
+		return nil, err
+	}
+	return LoaderFor(ctx).StopAreasByFeedVersionIDs.Load(ctx, feedVersionTableParam[*model.StopAreaFilter]{FeedVersionID: obj.ID, Limit: lim, After: checkCursor(after), Where: where})()
 }
 
 func (r *feedVersionResolver) Networks(ctx context.Context, obj *model.FeedVersion, limit *int, after *int) ([]*model.Network, error) {
@@ -157,17 +229,41 @@ func (r *feedVersionResolver) RouteNetworks(ctx context.Context, obj *model.Feed
 }
 
 func (r *feedVersionResolver) LocationGroups(ctx context.Context, obj *model.FeedVersion, limit *int, where *model.LocationGroupFilter) ([]*model.LocationGroup, error) {
-	return LoaderFor(ctx).LocationGroupsByFeedVersionIDs.Load(ctx, locationGroupLoaderParam{FeedVersionID: obj.ID, Limit: resolverCheckLimit(limit), Where: where})()
+	var ids []int
+	if where != nil {
+		ids = where.Ids
+	}
+	lim, err := resolverCheckLimitIDs(limit, ids, RESOLVER_MAXLIMIT)
+	if err != nil {
+		return nil, err
+	}
+	return LoaderFor(ctx).LocationGroupsByFeedVersionIDs.Load(ctx, locationGroupLoaderParam{FeedVersionID: obj.ID, Limit: lim, Where: where})()
 }
 
 func (r *feedVersionResolver) LocationGroupStops(ctx context.Context, obj *model.FeedVersion, limit *int, after *int, where *model.LocationGroupStopFilter) ([]*model.LocationGroupStop, error) {
-	return LoaderFor(ctx).LocationGroupStopsByFeedVersionIDs.Load(ctx, feedVersionTableParam[*model.LocationGroupStopFilter]{FeedVersionID: obj.ID, Limit: resolverCheckLimitMax(limit, RESOLVER_GTFS_TABLE_MAXLIMIT), After: checkCursor(after), Where: where})()
+	var ids []int
+	if where != nil {
+		ids = where.Ids
+	}
+	lim, err := resolverCheckLimitIDs(limit, ids, RESOLVER_GTFS_TABLE_MAXLIMIT)
+	if err != nil {
+		return nil, err
+	}
+	return LoaderFor(ctx).LocationGroupStopsByFeedVersionIDs.Load(ctx, feedVersionTableParam[*model.LocationGroupStopFilter]{FeedVersionID: obj.ID, Limit: lim, After: checkCursor(after), Where: where})()
 }
 
 // FEED VALIDATION REPORT
 
 func (r *feedVersionResolver) ValidationReports(ctx context.Context, obj *model.FeedVersion, limit *int, where *model.ValidationReportFilter) ([]*model.ValidationReport, error) {
-	return LoaderFor(ctx).ValidationReportsByFeedVersionIDs.Load(ctx, validationReportLoaderParam{FeedVersionID: obj.ID, Where: where, Limit: resolverCheckLimit(limit)})()
+	var ids []int
+	if where != nil {
+		ids = where.ReportIds
+	}
+	lim, err := resolverCheckLimitIDs(limit, ids, RESOLVER_MAXLIMIT)
+	if err != nil {
+		return nil, err
+	}
+	return LoaderFor(ctx).ValidationReportsByFeedVersionIDs.Load(ctx, validationReportLoaderParam{FeedVersionID: obj.ID, Where: where, Limit: lim})()
 }
 
 // SEGMENTS
@@ -177,7 +273,15 @@ func (r *feedVersionResolver) Segments(ctx context.Context, obj *model.FeedVersi
 }
 
 func (r *feedVersionResolver) Shapes(ctx context.Context, obj *model.FeedVersion, limit *int, after *int, where *model.ShapeFilter) ([]*model.Shape, error) {
-	return model.ForContext(ctx).Finder.FindShapesByFeedVersion(ctx, obj.ID, resolverCheckLimitMax(limit, RESOLVER_SHAPE_MAXLIMIT), checkCursor(after), where)
+	var ids []int
+	if where != nil {
+		ids = where.Ids
+	}
+	lim, err := resolverCheckLimitIDs(limit, ids, RESOLVER_SHAPE_MAXLIMIT)
+	if err != nil {
+		return nil, err
+	}
+	return model.ForContext(ctx).Finder.FindShapesByFeedVersion(ctx, obj.ID, lim, checkCursor(after), where)
 }
 
 // FEED VERSION GTFS IMPORT

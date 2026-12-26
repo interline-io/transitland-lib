@@ -392,6 +392,7 @@ func (r *stopResolver) PathwaysFromStop(ctx context.Context, obj *model.Stop, li
 
 *   **Limit**: Use `resolverCheckLimit(limit)` to sanitize the limit argument (default 100, maximum 1,000).
 *   **Higher Limits**: A `FeedVersion` list of GTFS records uses `resolverCheckLimitMax(limit, RESOLVER_GTFS_TABLE_MAXLIMIT)`, which allows up to 100,000 records per feed version, rather than a constant of its own. Other lists that need a higher limit define a constant in `resolver.go`.
+*   **Lists by ID**: A list that takes `ids`, as an argument or in its filter, uses `resolverCheckLimitIDs(limit, ids, maxLimit)` and returns its error. Its default rises to the number of ids, so a caller who names records by id gets every one without passing a limit. Naming more ids than the list's maximum limit is an error.
 *   **After**: The `after` argument is typically an `Int` representing the ID of the last item from the previous page (keyset pagination).
 
 Top-level queries and `FeedVersion` lists use `checkCursor(after)` to convert the integer to a cursor model.
@@ -400,7 +401,11 @@ Top-level queries and `FeedVersion` lists use `checkCursor(after)` to convert th
 // Top-level query example
 func (r *queryResolver) Agencies(ctx context.Context, limit *int, after *int, ids []int, where *model.AgencyFilter) ([]*model.Agency, error) {
     cfg := model.ForContext(ctx)
-    return cfg.Finder.FindAgencies(ctx, resolverCheckLimit(limit), checkCursor(after), ids, where)
+    lim, err := resolverCheckLimitIDs(limit, ids, RESOLVER_MAXLIMIT)
+    if err != nil {
+        return nil, err
+    }
+    return cfg.Finder.FindAgencies(ctx, lim, checkCursor(after), ids, where)
 }
 ```
 
@@ -663,9 +668,17 @@ When you add a field to a parent type (like `transfers` on `FeedVersion`), you n
 
 ```go
 func (r *feedVersionResolver) Transfers(ctx context.Context, obj *model.FeedVersion, limit *int, after *int, where *model.TransferFilter) ([]*model.Transfer, error) {
+    var ids []int
+    if where != nil {
+        ids = where.Ids
+    }
+    lim, err := resolverCheckLimitIDs(limit, ids, RESOLVER_GTFS_TABLE_MAXLIMIT)
+    if err != nil {
+        return nil, err
+    }
     return LoaderFor(ctx).TransfersByFeedVersionIDs.Load(ctx, feedVersionTableParam[*model.TransferFilter]{
         FeedVersionID: obj.ID,
-        Limit:         resolverCheckLimitMax(limit, RESOLVER_GTFS_TABLE_MAXLIMIT),
+        Limit:         lim,
         After:         checkCursor(after),
         Where:         where,
     })()
@@ -730,7 +743,7 @@ When adding a new entity to GraphQL, ensure you complete all these steps:
 
 - [ ] **Parent Resolver** (e.g., `server/gql/feed_version_resolver.go`)
   - [ ] Add resolver method for the new field on the parent type
-  - [ ] For a `FeedVersion` list, pass `resolverCheckLimitMax(limit, RESOLVER_GTFS_TABLE_MAXLIMIT)` and `checkCursor(after)`
+  - [ ] For a `FeedVersion` list, pass `checkCursor(after)` and the limit from `resolverCheckLimitMax(limit, RESOLVER_GTFS_TABLE_MAXLIMIT)`, or from `resolverCheckLimitIDs` when its filter takes `ids`
 
 - [ ] **Tests** (`server/gql/gqltest/<entity>_cases.go`)
   - [ ] Add test cases for basic queries

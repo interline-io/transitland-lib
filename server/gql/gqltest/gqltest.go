@@ -203,6 +203,8 @@ var (
 		{name: "RouteResolver_TripsAcrossFeedVersions", run: routeResolverTripsAcrossFeedVersionsTest},
 		{name: "StopResolver_ServiceWindowIsPerFeedVersion", run: stopResolverServiceWindowIsPerFeedVersionTest},
 		{name: "FeedVersionResolver_TableCursors", run: feedVersionResolverTableCursorsTest},
+		{name: "QueryResolver_IDsLimit", run: queryResolverIDsLimitTest},
+		{name: "QueryResolver_IDsPermissions", run: queryResolverIDsPermissionsTest},
 	}
 	optionalTestGroups = map[Capability][]testGroup{
 		PreviousOnestopIDs: {
@@ -326,9 +328,14 @@ func runTestGroup(t *testing.T, newConfig NewConfig, g testGroup) {
 // raiseMaxLimit raises gql.RESOLVER_MAXLIMIT to the largest limit the cases
 // request, until the test ends.
 func raiseMaxLimit(t testing.TB) {
-	limit := gql.RESOLVER_MAXLIMIT
-	gql.RESOLVER_MAXLIMIT = 100_000
-	t.Cleanup(func() { gql.RESOLVER_MAXLIMIT = limit })
+	setMaxLimit(t, 100_000)
+}
+
+// setMaxLimit sets gql.RESOLVER_MAXLIMIT until the test ends.
+func setMaxLimit(t testing.TB, limit int) {
+	prev := gql.RESOLVER_MAXLIMIT
+	gql.RESOLVER_MAXLIMIT = limit
+	t.Cleanup(func() { gql.RESOLVER_MAXLIMIT = prev })
 }
 
 // testRt runs a realtime case against a client whose realtime finder holds
