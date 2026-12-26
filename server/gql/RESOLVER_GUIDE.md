@@ -392,7 +392,7 @@ func (r *stopResolver) PathwaysFromStop(ctx context.Context, obj *model.Stop, li
 
 *   **Limit**: Use `resolverCheckLimit(limit)` to sanitize the limit argument (default 100, maximum 1,000).
 *   **Higher Limits**: A `FeedVersion` list of GTFS records uses `resolverCheckLimitMax(limit, RESOLVER_GTFS_TABLE_MAXLIMIT)`, which allows up to 100,000 records per feed version, rather than a constant of its own. Other lists that need a higher limit define a constant in `resolver.go`.
-*   **Lists by ID**: A list that takes `ids`, as an argument or in its filter, uses `resolverCheckLimitIDs(limit, ids, maxLimit)` and returns its error. Its default and maximum rise to the number of ids, so a caller who names records by id gets every one without passing a limit. Naming more than `RESOLVER_IDS_MAXLIMIT` (100,000) ids is an error.
+*   **Lists by ID**: A list that takes `ids`, as an argument or in its filter, uses `resolverCheckLimitIDs(limit, ids, maxLimit)` and returns its error. Its default rises to the number of ids, so a caller who names records by id gets every one without passing a limit. Naming more ids than the list's maximum limit is an error.
 *   **After**: The `after` argument is typically an `Int` representing the ID of the last item from the previous page (keyset pagination).
 
 Top-level queries and `FeedVersion` lists use `checkCursor(after)` to convert the integer to a cursor model.

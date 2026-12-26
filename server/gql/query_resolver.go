@@ -88,8 +88,10 @@ func (r *queryResolver) FeedVersions(ctx context.Context, limit *int, after *int
 		if err := checkGeo(cfg.MaxRadius, where.Near, where.Bbox); err != nil {
 			return nil, err
 		}
-		// The finder returns the feed versions either list names.
+		// ids and where.ids both name feed versions, so count each one once.
 		named = slices.Concat(ids, where.Ids)
+		slices.Sort(named)
+		named = slices.Compact(named)
 	}
 	lim, err := resolverCheckLimitIDs(limit, named, RESOLVER_MAXLIMIT)
 	if err != nil {

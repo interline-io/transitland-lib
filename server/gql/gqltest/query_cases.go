@@ -29,58 +29,66 @@ func queryResolverTestcases(t testing.TB, cfg model.Config) []testcase {
 	return testcases
 }
 
-// queryResolverIDsLimitTest finds records by more ids than the default and
-// maximum limits, and by more ids than a list may name.
+// queryResolverIDsLimitTest finds records by more ids than the default limit,
+// and by more ids than a list's maximum limit.
 func queryResolverIDsLimitTest(t *testing.T, c *client.Client, cfg model.Config) {
-	const n = 1_500
+	// Run raises the root lists' maximum; restore the API's own.
+	const maxLimit = 1_000
+	setMaxLimit(t, maxLimit)
+	const n = 500
 	hartSha1 := "c969427f56d3a645195dd8365cde6d7feae7e99b"
 	wmataSha1 := "148d00724546e1526d5d84d1f9d095df24f6517c"
-	tooMany := make([]int, gql.RESOLVER_IDS_MAXLIMIT+1)
-	for i := range tooMany {
-		tooMany[i] = i + 1
-	}
 	lists := []struct {
 		name     string
 		sha1     string
 		query    string
 		selector string
+		maxLimit int
 	}{
 		{
 			name:     "stops",
 			sha1:     hartSha1,
 			query:    `query($sha1: String!, $ids: [Int!], $limit: Int) { stops(ids: $ids, limit: $limit, where: {feed_version_sha1: $sha1}) { id } }`,
 			selector: "stops.#.id",
+			maxLimit: maxLimit,
 		},
 		{
 			name:     "trips",
 			sha1:     hartSha1,
 			query:    `query($sha1: String!, $ids: [Int!], $limit: Int) { trips(ids: $ids, limit: $limit, where: {feed_version_sha1: $sha1}) { id } }`,
 			selector: "trips.#.id",
+			maxLimit: maxLimit,
 		},
 		{
 			name:     "feed version pathways",
 			sha1:     wmataSha1,
 			query:    `query($sha1: String!, $ids: [Int!], $limit: Int) { feed_versions(where: {sha1: $sha1}) { pathways(limit: $limit, where: {ids: $ids}) { id } } }`,
 			selector: "feed_versions.0.pathways.#.id",
+			maxLimit: gql.RESOLVER_GTFS_TABLE_MAXLIMIT,
 		},
 	}
 	for _, list := range lists {
 		t.Run(list.name, func(t *testing.T) {
 			var resp map[string]any
-			if err := c.Post(list.query, &resp, client.Var("sha1", list.sha1), client.Var("limit", n)); err != nil {
+			if err := c.Post(list.query, &resp, client.Var("sha1", list.sha1), client.Var("limit", 2*n)); err != nil {
 				t.Fatal(err)
 			}
+			records := gjson.Get(gqlcase.ToJSON(resp), list.selector).Array()
+			if len(records) != 2*n {
+				t.Fatalf("got %d records, need %d", len(records), 2*n)
+			}
+			// Every other record, so a finder that ignored the ids would return a
+			// different set.
 			var ids []int64
 			var want []string
-			for _, v := range gjson.Get(gqlcase.ToJSON(resp), list.selector).Array() {
-				ids = append(ids, v.Int())
-				want = append(want, v.String())
+			for i := 0; i < len(records); i += 2 {
+				ids = append(ids, records[i].Int())
+				want = append(want, records[i].String())
 			}
-			if len(ids) != n {
-				t.Fatalf("got %d records, need %d", len(ids), n)
+			tooMany := make([]int, list.maxLimit+1)
+			for i := range tooMany {
+				tooMany[i] = i + 1
 			}
-			// Below n, so the root lists reach past the maximum to return every id.
-			setMaxLimit(t, 1_000)
 			gqlcase.QueryTestcases(t, c, []testcase{
 				{
 					Name:         "every id",

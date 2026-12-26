@@ -31,8 +31,6 @@ const (
 	// pathways, transfers or translations; clients can fetch each of these
 	// tables in one request.
 	RESOLVER_GTFS_TABLE_MAXLIMIT = 100_000
-	// The most ids a list may name.
-	RESOLVER_IDS_MAXLIMIT = 100_000
 )
 
 // RESOLVER_MAXLIMIT is the API limit maximum
@@ -66,14 +64,14 @@ func resolverCheckLimitDefault(limit *int, defaultLimit int, maxLimit int) *int 
 	return &a
 }
 
-// resolverCheckLimitIDs checks the limit of a list that can name its entities by
-// id. Its default and maximum rise to the number of ids, so without a limit the
-// list returns every entity they name.
+// resolverCheckLimitIDs checks the limit of a list that can name its records by
+// id. Its default rises to the number of ids, so without a limit the list returns
+// every record they name, and naming more ids than maxLimit is an error.
 func resolverCheckLimitIDs(limit *int, ids []int, maxLimit int) (*int, error) {
-	if len(ids) > RESOLVER_IDS_MAXLIMIT {
+	if len(ids) > maxLimit {
 		return nil, errors.New("too many ids")
 	}
-	return resolverCheckLimitDefault(limit, max(RESOLVER_DEFAULT_LIMIT, len(ids)), max(maxLimit, len(ids))), nil
+	return resolverCheckLimitDefault(limit, max(RESOLVER_DEFAULT_LIMIT, len(ids)), maxLimit), nil
 }
 
 func checkCursor(after *int) *model.Cursor {
