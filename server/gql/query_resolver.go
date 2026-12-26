@@ -2,6 +2,7 @@ package gql
 
 import (
 	"context"
+	"slices"
 
 	"github.com/interline-io/transitland-lib/server/model"
 	"github.com/interline-io/transitland-lib/tt"
@@ -36,7 +37,11 @@ func (r *queryResolver) Agencies(ctx context.Context, limit *int, after *int, id
 			return nil, err
 		}
 	}
-	return cfg.Finder.FindAgencies(ctx, resolverCheckLimit(limit), checkCursor(after), ids, where)
+	lim, err := resolverCheckLimitIDs(limit, ids, RESOLVER_MAXLIMIT)
+	if err != nil {
+		return nil, err
+	}
+	return cfg.Finder.FindAgencies(ctx, lim, checkCursor(after), ids, where)
 }
 
 func (r *queryResolver) Routes(ctx context.Context, limit *int, after *int, ids []int, where *model.RouteFilter) ([]*model.Route, error) {
@@ -46,7 +51,11 @@ func (r *queryResolver) Routes(ctx context.Context, limit *int, after *int, ids 
 			return nil, err
 		}
 	}
-	return cfg.Finder.FindRoutes(ctx, resolverCheckLimit(limit), checkCursor(after), ids, where)
+	lim, err := resolverCheckLimitIDs(limit, ids, RESOLVER_MAXLIMIT)
+	if err != nil {
+		return nil, err
+	}
+	return cfg.Finder.FindRoutes(ctx, lim, checkCursor(after), ids, where)
 }
 
 func (r *queryResolver) Stops(ctx context.Context, limit *int, after *int, ids []int, where *model.StopFilter) ([]*model.Stop, error) {
@@ -56,22 +65,37 @@ func (r *queryResolver) Stops(ctx context.Context, limit *int, after *int, ids [
 			return nil, err
 		}
 	}
-	return cfg.Finder.FindStops(ctx, resolverCheckLimit(limit), checkCursor(after), ids, where)
+	lim, err := resolverCheckLimitIDs(limit, ids, RESOLVER_MAXLIMIT)
+	if err != nil {
+		return nil, err
+	}
+	return cfg.Finder.FindStops(ctx, lim, checkCursor(after), ids, where)
 }
 
 func (r *queryResolver) Trips(ctx context.Context, limit *int, after *int, ids []int, where *model.TripFilter) ([]*model.Trip, error) {
 	cfg := model.ForContext(ctx)
-	return cfg.Finder.FindTrips(ctx, resolverCheckLimit(limit), checkCursor(after), ids, where)
+	lim, err := resolverCheckLimitIDs(limit, ids, RESOLVER_MAXLIMIT)
+	if err != nil {
+		return nil, err
+	}
+	return cfg.Finder.FindTrips(ctx, lim, checkCursor(after), ids, where)
 }
 
 func (r *queryResolver) FeedVersions(ctx context.Context, limit *int, after *int, ids []int, where *model.FeedVersionFilter) ([]*model.FeedVersion, error) {
 	cfg := model.ForContext(ctx)
+	named := ids
 	if where != nil {
 		if err := checkGeo(cfg.MaxRadius, where.Near, where.Bbox); err != nil {
 			return nil, err
 		}
+		// The finder returns the feed versions either list names.
+		named = slices.Concat(ids, where.Ids)
 	}
-	return cfg.Finder.FindFeedVersions(ctx, resolverCheckLimit(limit), checkCursor(after), ids, where)
+	lim, err := resolverCheckLimitIDs(limit, named, RESOLVER_MAXLIMIT)
+	if err != nil {
+		return nil, err
+	}
+	return cfg.Finder.FindFeedVersions(ctx, lim, checkCursor(after), ids, where)
 }
 
 func (r *queryResolver) Feeds(ctx context.Context, limit *int, after *int, ids []int, where *model.FeedFilter) ([]*model.Feed, error) {
@@ -81,7 +105,11 @@ func (r *queryResolver) Feeds(ctx context.Context, limit *int, after *int, ids [
 			return nil, err
 		}
 	}
-	return cfg.Finder.FindFeeds(ctx, resolverCheckLimitMax(limit, RESOLVER_FEED_MAXLIMIT), checkCursor(after), ids, where)
+	lim, err := resolverCheckLimitIDs(limit, ids, RESOLVER_FEED_MAXLIMIT)
+	if err != nil {
+		return nil, err
+	}
+	return cfg.Finder.FindFeeds(ctx, lim, checkCursor(after), ids, where)
 }
 
 func (r *queryResolver) Operators(ctx context.Context, limit *int, after *int, ids []int, where *model.OperatorFilter) ([]*model.Operator, error) {
@@ -91,7 +119,11 @@ func (r *queryResolver) Operators(ctx context.Context, limit *int, after *int, i
 			return nil, err
 		}
 	}
-	return cfg.Finder.FindOperators(ctx, resolverCheckLimit(limit), checkCursor(after), ids, where)
+	lim, err := resolverCheckLimitIDs(limit, ids, RESOLVER_MAXLIMIT)
+	if err != nil {
+		return nil, err
+	}
+	return cfg.Finder.FindOperators(ctx, lim, checkCursor(after), ids, where)
 }
 
 func (r *queryResolver) Places(ctx context.Context, limit *int, after *int, level *model.PlaceAggregationLevel, where *model.PlaceFilter) ([]*model.Place, error) {
@@ -102,5 +134,9 @@ func (r *queryResolver) Places(ctx context.Context, limit *int, after *int, leve
 
 func (r *queryResolver) CensusDatasets(ctx context.Context, limit *int, after *int, ids []int, where *model.CensusDatasetFilter) ([]*model.CensusDataset, error) {
 	cfg := model.ForContext(ctx)
-	return cfg.Finder.FindCensusDatasets(ctx, resolverCheckLimit(limit), checkCursor(after), nil, where)
+	lim, err := resolverCheckLimitIDs(limit, ids, RESOLVER_MAXLIMIT)
+	if err != nil {
+		return nil, err
+	}
+	return cfg.Finder.FindCensusDatasets(ctx, lim, checkCursor(after), ids, where)
 }

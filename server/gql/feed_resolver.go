@@ -20,7 +20,15 @@ func (r *feedResolver) FeedState(ctx context.Context, obj *model.Feed) (*model.F
 }
 
 func (r *feedResolver) FeedVersions(ctx context.Context, obj *model.Feed, limit *int, where *model.FeedVersionFilter) ([]*model.FeedVersion, error) {
-	return LoaderFor(ctx).FeedVersionsByFeedIDs.Load(ctx, feedVersionLoaderParam{FeedID: obj.ID, Limit: resolverCheckLimit(limit), Where: where})()
+	var ids []int
+	if where != nil {
+		ids = where.Ids
+	}
+	lim, err := resolverCheckLimitIDs(limit, ids, RESOLVER_MAXLIMIT)
+	if err != nil {
+		return nil, err
+	}
+	return LoaderFor(ctx).FeedVersionsByFeedIDs.Load(ctx, feedVersionLoaderParam{FeedID: obj.ID, Limit: lim, Where: where})()
 }
 
 func (r *feedResolver) License(ctx context.Context, obj *model.Feed) (*model.FeedLicense, error) {

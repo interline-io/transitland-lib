@@ -309,10 +309,8 @@ func (f *Finder) FindCensusValuesByDatasetID(ctx context.Context, limit *int, af
 	return ents, nil
 }
 
-func censusDatasetSelect(_ *int, _ *model.Cursor, _ []int, where *model.CensusDatasetFilter) sq.SelectBuilder {
-	q := sq.StatementBuilder.
-		Select("*").
-		From("tl_census_datasets")
+func censusDatasetSelect(limit *int, after *model.Cursor, ids []int, where *model.CensusDatasetFilter) sq.SelectBuilder {
+	q := quickSelectOrder("tl_census_datasets", limit, after, ids, "id")
 	if where != nil {
 		if where.Name != nil {
 			q = q.Where(sq.Eq{"name": *where.Name})
@@ -677,7 +675,7 @@ func censusDatasetGeographySelect(limit *int, where *model.CensusDatasetGeograph
 			q = q.Where(sq.ILike{"tlcg.name": dbutil.EscapeLike(*where.Search, true, true)})
 		}
 		if len(where.Ids) > 0 {
-			q = q.Where(sq.Eq{"tlcg.id": where.Ids})
+			q = q.Where(In("tlcg.id", where.Ids))
 		}
 	}
 
