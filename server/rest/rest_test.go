@@ -224,6 +224,20 @@ func TestRequestParams(t *testing.T) {
 	}
 }
 
+// TestClientHangUp checks that a request whose client hung up gets a 499.
+func TestClientHangUp(t *testing.T) {
+	_, restSrv, _ := testHandlersWithOptions(t, testconfig.Options{
+		Storage: testdata.Path("server", "tmp"),
+	})
+	// net/http cancels a request's context when its client hangs up.
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	req, _ := http.NewRequestWithContext(ctx, "GET", "/stops", nil)
+	rr := httptest.NewRecorder()
+	restSrv.ServeHTTP(rr, req)
+	assert.Equal(t, statusClientClosedRequest, rr.Result().StatusCode)
+}
+
 func TestSingleEntityNotFound(t *testing.T) {
 	_, restSrv, _ := testHandlersWithOptions(t, testconfig.Options{
 		Storage: testdata.Path("server", "tmp"),

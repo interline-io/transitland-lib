@@ -31,6 +31,9 @@ var MAXLIMIT = 1_000
 // MAXRADIUS is the maximum point search radius
 const MAXRADIUS = 100 * 1000.0
 
+// statusClientClosedRequest is nginx's status for a request whose client hung up.
+const statusClientClosedRequest = 499
+
 // Handler constructors, one per endpoint. Each binds the request type that
 // serves it, so a caller mounting these chooses paths and middleware without
 // also having to know which request type belongs to which route.
@@ -499,6 +502,12 @@ func makeHandler[T any, PT apiHandlerPtr[T]](graphqlHandler http.Handler, notFou
 		// Make the request
 		response, err := makeRequest(ctx, graphqlHandler, handler, format, r.URL)
 		if err != nil {
+			// Nobody reads the answer to a client that hung up; 499 records the
+			// hang-up, as nginx does.
+			if errors.Is(ctx.Err(), context.Canceled) {
+				w.WriteHeader(statusClientClosedRequest)
+				return
+			}
 			util.WriteError(w, err, http.StatusInternalServerError)
 			return
 		}
@@ -529,7 +538,7 @@ func makeRequest(ctx context.Context, graphqlHandler http.Handler, ent apiHandle
 		switch {
 		case util.IsClientError(err):
 			log.For(ctx).Info().Err(err).Msg("invalid request")
-		case ctx.Err() == context.Canceled:
+		case errors.Is(ctx.Err(), context.Canceled):
 			// A client that hung up is not a failure.
 		default:
 			vjson, _ := json.Marshal(vars)
