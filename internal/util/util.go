@@ -2,6 +2,7 @@ package util
 
 import (
 	"encoding/json"
+	"errors"
 	"net/http"
 )
 
@@ -41,6 +42,16 @@ func (e *HTTPError) Unwrap() error {
 
 func (e *HTTPError) GetStatusCode() int {
 	return e.StatusCode
+}
+
+// IsClientError reports whether err carries a 4xx status.
+func IsClientError(err error) bool {
+	var statusErr HTTPStatusError
+	if !errors.As(err, &statusErr) {
+		return false
+	}
+	code := statusErr.GetStatusCode()
+	return code >= 400 && code < 500
 }
 
 // NewHTTPError creates a new HTTPError

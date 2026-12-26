@@ -162,6 +162,68 @@ func TestRootRedirect(t *testing.T) {
 	})
 }
 
+// TestRequestParams sends each parameter that fills a typed GraphQL argument in a
+// form the API reads and in one it refuses, and each search past a server limit.
+// A refused request is a bad request, whether REST or GraphQL refuses it.
+func TestRequestParams(t *testing.T) {
+	_, restSrv, _ := testHandlersWithOptions(t, testconfig.Options{
+		WhenUtc: "2018-06-01T00:00:00Z",
+		Storage: testdata.Path("server", "tmp"),
+	})
+	// A row without wantError expects a 200.
+	tests := []struct {
+		name      string
+		path      string
+		wantError string
+	}{
+		{"departures date", "/stops/BA:FTVL/departures?date=2018-05-30", ""},
+		{"departures malformed date", "/stops/BA:FTVL/departures?date=2018-02-30", `date "2018-02-30" is not a date in YYYY-MM-DD form`},
+		{"departures service date", "/stops/BA:FTVL/departures?service_date=2018-05-30", ""},
+		{"departures malformed service date", "/stops/BA:FTVL/departures?service_date=tomorrow", `service_date "tomorrow" is not a date in YYYY-MM-DD form`},
+		{"departures relative date", "/stops/BA:FTVL/departures?relative_date=monday", ""},
+		{"departures unknown relative date", "/stops/BA:FTVL/departures?relative_date=someday", `relative_date "someday" is not a relative date`},
+		{"departures times", "/stops/BA:FTVL/departures?service_date=2018-05-30&start_time=10:00:00&end_time=11:00:00", ""},
+		{"departures malformed start time", "/stops/BA:FTVL/departures?service_date=2018-05-30&start_time=ten", `start_time "ten" is not a time in HH:MM:SS form`},
+		{"departures malformed end time", "/stops/BA:FTVL/departures?service_date=2018-05-30&end_time=ten", `end_time "ten" is not a time in HH:MM:SS form`},
+		{"trips service date", "/routes/BA:03/trips?service_date=2018-05-30", ""},
+		{"trips malformed service date", "/routes/BA:03/trips?service_date=tomorrow", `service_date "tomorrow" is not a date in YYYY-MM-DD form`},
+		{"trips relative date", "/routes/BA:03/trips?relative_date=monday", ""},
+		{"trips unknown relative date", "/routes/BA:03/trips?relative_date=someday", `relative_date "someday" is not a relative date`},
+		{"feed versions covers dates", "/feed_versions?covers_start_date=2018-01-01&covers_end_date=2018-12-31", ""},
+		{"feed versions malformed covers start date", "/feed_versions?covers_start_date=tomorrow", `covers_start_date "tomorrow" is not a date in YYYY-MM-DD form`},
+		{"feed versions malformed covers end date", "/feed_versions?covers_end_date=tomorrow", `covers_end_date "tomorrow" is not a date in YYYY-MM-DD form`},
+		{"feed versions fetched times", "/feed_versions?fetched_after=2009-01-01T00:00:00Z&fetched_before=2099-01-01T00:00:00Z", ""},
+		{"feed versions malformed fetched after", "/feed_versions?fetched_after=yesterday", `fetched_after "yesterday" is not a time in RFC 3339 form`},
+		{"feed versions malformed fetched before", "/feed_versions?fetched_before=yesterday", `fetched_before "yesterday" is not a time in RFC 3339 form`},
+		{"feeds spec", "/feeds?spec=gtfs-rt", ""},
+		{"feeds unknown spec", "/feeds?spec=gtfx", `spec "gtfx" is not a feed spec`},
+		{"feeds url type", "/feeds?url_type=static_current", ""},
+		{"feeds unknown url type", "/feeds?url_type=current", `url_type "current" is not a feed source URL type`},
+		{"routes route type", "/routes?route_type=3", ""},
+		{"routes malformed route type", "/routes?route_type=bus", "parameter error"},
+		{"routes route types", "/routes?route_types=1,3", ""},
+		{"routes malformed route types", "/routes?route_types=1,bus", `route_types "1,bus" is not a comma-separated list of integers`},
+		{"stops route types", "/stops?served_by_route_types=0,4", ""},
+		{"stops malformed route types", "/stops?served_by_route_types=tram", `served_by_route_types "tram" is not a comma-separated list of integers`},
+		{"stops radius", "/stops?lat=37.8&lon=-122.27&radius=1000", ""},
+		{"stops radius too large", "/stops?lat=37.8&lon=-122.27&radius=200000", "radius too large"},
+		{"stops bbox too large", "/stops?bbox=-130,30,-110,45", "bbox too large"},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			req, _ := http.NewRequest("GET", tc.path, nil)
+			rr := httptest.NewRecorder()
+			restSrv.ServeHTTP(rr, req)
+			if tc.wantError == "" {
+				assert.Equal(t, http.StatusOK, rr.Result().StatusCode, tc.path)
+				return
+			}
+			assert.Equal(t, http.StatusBadRequest, rr.Result().StatusCode, tc.path)
+			assert.Contains(t, gjson.Get(rr.Body.String(), "error").String(), tc.wantError, tc.path)
+		})
+	}
+}
+
 func TestSingleEntityNotFound(t *testing.T) {
 	_, restSrv, _ := testHandlersWithOptions(t, testconfig.Options{
 		Storage: testdata.Path("server", "tmp"),

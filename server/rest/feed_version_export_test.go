@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -19,6 +20,7 @@ import (
 	"github.com/interline-io/transitland-lib/server/auth/authn"
 	"github.com/interline-io/transitland-lib/server/auth/mw/usercheck"
 	"github.com/interline-io/transitland-lib/server/dbutil"
+	"github.com/interline-io/transitland-lib/server/gql"
 	"github.com/interline-io/transitland-lib/testdata"
 	"github.com/interline-io/transitland-lib/tlcsv"
 	"github.com/stretchr/testify/assert"
@@ -394,6 +396,17 @@ func TestFeedVersionExportRequest(t *testing.T) {
 		assert.Equal(t, 400, rr.Result().StatusCode, "should be bad request")
 		assert.Contains(t, rr.Body.String(), "standardized_sort", "error message")
 		assert.Contains(t, rr.Body.String(), "invalid sort direction", "error message")
+	})
+
+	t.Run("bad request - more feed versions than a list returns", func(t *testing.T) {
+		// The limit applies to the number of ids, so they need not exist.
+		keys := make([]string, gql.RESOLVER_MAXLIMIT+1)
+		for i := range keys {
+			keys[i] = strconv.Itoa(i + 1)
+		}
+		rr := makeExportRequest(t, FeedVersionExportRequest{FeedVersionKeys: keys}, asAdmin)
+		assert.Equal(t, 400, rr.Result().StatusCode, "status code")
+		assert.Contains(t, rr.Body.String(), "too many ids", "error message")
 	})
 
 	t.Run("bad request - feed version not imported", func(t *testing.T) {
