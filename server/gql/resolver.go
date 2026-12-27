@@ -2,12 +2,12 @@ package gql
 
 import (
 	"context"
-	"errors"
 
 	"github.com/99designs/gqlgen/graphql"
 	"github.com/interline-io/transitland-lib/internal/generated/gqlout"
 	"github.com/interline-io/transitland-lib/server/model"
 	"github.com/interline-io/transitland-lib/tlxy"
+	"github.com/vektah/gqlparser/v2/gqlerror"
 )
 
 // RESOLVER_DEFAULT_LIMIT is the default API limit
@@ -35,6 +35,15 @@ const (
 
 // RESOLVER_MAXLIMIT is the API limit maximum
 var RESOLVER_MAXLIMIT = 1_000
+
+// BadUserInputCode is the extensions.code of an error the request caused, such
+// as an argument past a limit.
+const BadUserInputCode = "BAD_USER_INPUT"
+
+// badUserInput returns an error the request caused.
+func badUserInput(msg string) error {
+	return &gqlerror.Error{Message: msg, Extensions: map[string]any{"code": BadUserInputCode}}
+}
 
 // resolverCheckLimit checks the limit is positive and below the maximum limit.
 func resolverCheckLimit(limit *int) *int {
@@ -69,7 +78,7 @@ func resolverCheckLimitDefault(limit *int, defaultLimit int, maxLimit int) *int 
 // every record they name, and naming more ids than maxLimit is an error.
 func resolverCheckLimitIDs(limit *int, ids []int, maxLimit int) (*int, error) {
 	if len(ids) > maxLimit {
-		return nil, errors.New("too many ids")
+		return nil, badUserInput("too many ids")
 	}
 	return resolverCheckLimitDefault(limit, max(RESOLVER_DEFAULT_LIMIT, len(ids)), maxLimit), nil
 }
@@ -90,11 +99,11 @@ func checkGeo(maxRadius float64, near *model.PointRadius, bbox *model.BoundingBo
 	}
 	// Check if radius is too large
 	if near != nil && near.Radius > maxRadius {
-		return errors.New("radius too large")
+		return badUserInput("radius too large")
 	}
 	// Check if bbox is too large
 	if bbox != nil && !checkBbox(bbox, maxRadius*maxRadius) {
-		return errors.New("bbox too large")
+		return badUserInput("bbox too large")
 	}
 	return nil
 }

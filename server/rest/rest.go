@@ -5,16 +5,21 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
+	"math"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
 	"strconv"
 	"strings"
 
+	"github.com/99designs/gqlgen/graphql"
 	"github.com/go-chi/chi/v5"
 	"github.com/interline-io/log"
 	"github.com/interline-io/transitland-lib/internal/util"
+	"github.com/interline-io/transitland-lib/server/gql"
 	"github.com/interline-io/transitland-lib/server/model"
+	"github.com/interline-io/transitland-lib/tt"
 	"github.com/rs/zerolog"
 )
 
@@ -26,6 +31,10 @@ var MAXLIMIT = 1_000
 
 // MAXRADIUS is the maximum point search radius
 const MAXRADIUS = 100 * 1000.0
+
+// statusClientClosedRequest is nginx's status for a request whose client closed
+// the connection.
+const statusClientClosedRequest = 499
 
 // Handler constructors, one per endpoint. Each binds the request type that
 // serves it, so a caller mounting these chooses paths and middleware without
@@ -241,8 +250,9 @@ type canLimit interface {
 	CheckLimit() int
 }
 
-// A type that checks its parameters before its query is made. An error is a bad
-// request, unless it carries a status of its own.
+// A type that checks its parameters before its query is made, including each
+// parameter that fills a typed GraphQL argument. An error is a bad request,
+// unless it carries a status of its own.
 type canValidate interface {
 	Validate() error
 }
@@ -360,6 +370,55 @@ func checkIds(id int) []int {
 	return nil
 }
 
+// Each check*Param function reads a parameter with the parser of the GraphQL type
+// it fills, so it refuses just the values GraphQL would. An empty value passes.
+
+// checkDateParam checks a parameter that fills a Date.
+func checkDateParam(name string, v string) error {
+	if _, err := tt.ParseDate(v); err != nil {
+		return fmt.Errorf("%s %q is not a date in YYYY-MM-DD form", name, v)
+	}
+	return nil
+}
+
+// checkServiceDateParams checks relative_date when it is set, and service_date
+// otherwise, since a request applies only one of the two.
+func checkServiceDateParams(relativeDate string, serviceDate string) error {
+	if relativeDate == "" {
+		return checkDateParam("service_date", serviceDate)
+	}
+	if !model.RelativeDate(strings.ToUpper(relativeDate)).IsValid() {
+		return fmt.Errorf("relative_date %q is not a relative date", relativeDate)
+	}
+	return nil
+}
+
+// checkSecondsParam checks a parameter that fills Seconds, a time of day.
+func checkSecondsParam(name string, v string) error {
+	if _, err := tt.StringToSeconds(v); err != nil {
+		return fmt.Errorf("%s %q is not a time in HH:MM:SS form", name, v)
+	}
+	return nil
+}
+
+// checkTimeParam checks a parameter that fills a Time.
+func checkTimeParam(name string, v string) error {
+	if _, err := graphql.UnmarshalTime(v); err != nil {
+		return fmt.Errorf("%s %q is not a time in RFC 3339 form", name, v)
+	}
+	return nil
+}
+
+// checkIntsParam checks a comma-separated parameter that fills a list of Ints.
+func checkIntsParam(name string, v string) error {
+	for _, s := range commaSplit(v) {
+		if _, err := strconv.Atoi(s); err != nil {
+			return fmt.Errorf("%s %q is not a comma-separated list of integers", name, v)
+		}
+	}
+	return nil
+}
+
 // queryToMap converts url.Values to map[string]string
 func queryToMap(vars url.Values) map[string]string {
 	m := map[string]string{}
@@ -450,7 +509,12 @@ func makeHandler[T any, PT apiHandlerPtr[T]](graphqlHandler http.Handler, notFou
 		// Make the request
 		response, err := makeRequest(ctx, graphqlHandler, handler, format, r.URL)
 		if err != nil {
-			util.WriteJsonError(w, err.Error(), http.StatusInternalServerError)
+			// The client closed the connection, so nobody reads the answer.
+			if errors.Is(ctx.Err(), context.Canceled) {
+				w.WriteHeader(statusClientClosedRequest)
+				return
+			}
+			util.WriteError(w, err, http.StatusInternalServerError)
 			return
 		}
 
@@ -477,8 +541,12 @@ func makeRequest(ctx context.Context, graphqlHandler http.Handler, ent apiHandle
 	query, vars := ent.Query(ctx)
 	response, err := makeGraphQLRequest(ctx, graphqlHandler, query, vars)
 	if err != nil {
-		// A client that hung up is not a failure.
-		if ctx.Err() != context.Canceled {
+		switch {
+		case util.IsClientError(err):
+			log.For(ctx).Info().Err(err).Msg("invalid request params")
+		case errors.Is(ctx.Err(), context.Canceled):
+			// A closed connection is not a failure.
+		default:
 			vjson, _ := json.Marshal(vars)
 			log.For(ctx).Error().Err(err).Str("query", query).Str("vars", string(vjson)).Msg("graphql request failed")
 		}
@@ -527,7 +595,8 @@ func makeRequest(ctx context.Context, graphqlHandler http.Handler, ent apiHandle
 	return json.Marshal(response)
 }
 
-// makeGraphQLRequest issues the graphql request and unpacks the response.
+// makeGraphQLRequest issues the graphql request and unpacks the response. It
+// returns a bad request when the request caused every error in the response.
 func makeGraphQLRequest(ctx context.Context, srv http.Handler, query string, vars map[string]interface{}) (map[string]interface{}, error) {
 	gqlData := map[string]any{
 		"query":     query,
@@ -544,21 +613,27 @@ func makeGraphQLRequest(ctx context.Context, srv http.Handler, query string, var
 	}
 	wr := httptest.NewRecorder()
 	srv.ServeHTTP(wr, gqlRequest)
-	response := map[string]any{}
+	var response struct {
+		Data   map[string]any `json:"data"`
+		Errors []struct {
+			Message    string `json:"message"`
+			Extensions struct {
+				Code string `json:"code"`
+			} `json:"extensions"`
+		} `json:"errors"`
+	}
 	if err := json.Unmarshal(wr.Body.Bytes(), &response); err != nil {
 		return nil, err
 	}
-	if e, ok := response["errors"].([]interface{}); ok && len(e) > 0 {
-		if emsg, ok := e[0].(map[string]interface{}); ok && emsg["message"] != nil {
-			return nil, errors.New(emsg["message"].(string))
+	if len(response.Errors) == 0 {
+		return response.Data, nil
+	}
+	for _, e := range response.Errors {
+		if e.Extensions.Code != gql.BadUserInputCode {
+			return nil, errors.New(e.Message)
 		}
 	}
-
-	data, ok := response["data"].(map[string]interface{})
-	if !ok {
-		return nil, err
-	}
-	return data, nil
+	return nil, util.NewBadRequestError(response.Errors[0].Message, nil)
 }
 
 func renderGeojsonl(response map[string]any) ([]byte, error) {
@@ -660,6 +735,12 @@ func (bbox *restBbox) UnmarshalText(v []byte) error {
 		return err
 	} else {
 		bbox.MaxLat = a
+	}
+	// ParseFloat reads NaN and Inf, which JSON can't carry to the query.
+	for _, a := range []float64{bbox.MinLon, bbox.MinLat, bbox.MaxLon, bbox.MaxLat} {
+		if math.IsNaN(a) || math.IsInf(a, 0) {
+			return errors.New("bbox values must be finite")
+		}
 	}
 	return nil
 }

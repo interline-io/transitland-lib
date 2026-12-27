@@ -3,6 +3,7 @@ package rest
 import (
 	"context"
 	_ "embed"
+	"errors"
 	"strconv"
 	"strings"
 
@@ -107,6 +108,18 @@ func (r StopDepartureRequest) ResponseKey() string { return "stops" }
 
 // IncludeNext
 func (r StopDepartureRequest) IncludeNext() bool { return false }
+
+// Validate checks the request's date, start_time and end_time.
+func (r StopDepartureRequest) Validate() error {
+	// date applies ahead of relative_date and service_date.
+	var dateErr error
+	if r.Date != "" {
+		dateErr = checkDateParam("date", r.Date)
+	} else {
+		dateErr = checkServiceDateParams(r.RelativeDate, r.ServiceDate)
+	}
+	return errors.Join(dateErr, checkSecondsParam("start_time", r.StartTime), checkSecondsParam("end_time", r.EndTime))
+}
 
 // Query returns a GraphQL query string and variables.
 func (r StopDepartureRequest) Query(ctx context.Context) (string, map[string]interface{}) {

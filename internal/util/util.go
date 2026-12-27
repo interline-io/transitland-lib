@@ -2,6 +2,7 @@ package util
 
 import (
 	"encoding/json"
+	"errors"
 	"net/http"
 )
 
@@ -43,6 +44,21 @@ func (e *HTTPError) GetStatusCode() int {
 	return e.StatusCode
 }
 
+// statusCode returns the status err carries, or fallback when it carries none.
+func statusCode(err error, fallback int) int {
+	var statusErr HTTPStatusError
+	if errors.As(err, &statusErr) {
+		return statusErr.GetStatusCode()
+	}
+	return fallback
+}
+
+// IsClientError reports whether err carries a 4xx status.
+func IsClientError(err error) bool {
+	code := statusCode(err, 0)
+	return code >= 400 && code < 500
+}
+
 // NewHTTPError creates a new HTTPError
 func NewHTTPError(statusCode int, message string, cause error) *HTTPError {
 	return &HTTPError{
@@ -69,12 +85,8 @@ func NewInternalServerError(message string, cause error) *HTTPError {
 	return NewHTTPError(http.StatusInternalServerError, message, cause)
 }
 
-// WriteError writes any error to the response, checking for HTTPStatusError interface
-// If the error implements HTTPStatusError, uses its status code, otherwise uses defaultStatusCode
+// WriteError writes err with the status it carries, or with defaultStatusCode
+// when it carries none.
 func WriteError(w http.ResponseWriter, err error, defaultStatusCode int) {
-	if statusErr, ok := err.(HTTPStatusError); ok {
-		WriteJsonError(w, err.Error(), statusErr.GetStatusCode())
-	} else {
-		WriteJsonError(w, err.Error(), defaultStatusCode)
-	}
+	WriteJsonError(w, err.Error(), statusCode(err, defaultStatusCode))
 }

@@ -103,6 +103,11 @@ func (r TripRequest) ResponseKey() string {
 	return "trips"
 }
 
+// Validate checks relative_date or service_date.
+func (r TripRequest) Validate() error {
+	return checkServiceDateParams(r.RelativeDate, r.ServiceDate)
+}
+
 // Query returns a GraphQL query string and variables.
 func (r TripRequest) Query(ctx context.Context) (string, map[string]interface{}) {
 	// ID or RouteID should be considered mandatory.

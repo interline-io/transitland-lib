@@ -447,7 +447,9 @@ func validateFeedVersionsForExport(ctx context.Context, ids []int, graphqlHandle
 		}
 	}`
 	fvResponse, err := makeGraphQLRequest(ctx, graphqlHandler, feedVersionExportQuery, hw{"ids": ids})
-	if err != nil {
+	if util.IsClientError(err) {
+		return nil, err
+	} else if err != nil {
 		return nil, util.NewInternalServerError("failed to query feed versions", err)
 	}
 

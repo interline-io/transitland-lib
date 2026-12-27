@@ -3,6 +3,7 @@ package rest
 import (
 	"context"
 	_ "embed"
+	"errors"
 	"strconv"
 
 	oa "github.com/getkin/kin-openapi/openapi3"
@@ -162,6 +163,17 @@ func (r FeedVersionRequest) Query(ctx context.Context) (string, map[string]inter
 // ResponseKey .
 func (r FeedVersionRequest) ResponseKey() string {
 	return "feed_versions"
+}
+
+// Validate checks covers_start_date, covers_end_date, fetched_after and
+// fetched_before.
+func (r FeedVersionRequest) Validate() error {
+	return errors.Join(
+		checkDateParam("covers_start_date", r.CoversStartDate),
+		checkDateParam("covers_end_date", r.CoversEndDate),
+		checkTimeParam("fetched_after", r.FetchedAfter),
+		checkTimeParam("fetched_before", r.FetchedBefore),
+	)
 }
 
 ///////////
