@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -31,7 +32,8 @@ var MAXLIMIT = 1_000
 // MAXRADIUS is the maximum point search radius
 const MAXRADIUS = 100 * 1000.0
 
-// statusClientClosedRequest is nginx's status for a request whose client hung up.
+// statusClientClosedRequest is nginx's status for a request whose client closed
+// the connection.
 const statusClientClosedRequest = 499
 
 // Handler constructors, one per endpoint. Each binds the request type that
@@ -248,8 +250,9 @@ type canLimit interface {
 	CheckLimit() int
 }
 
-// A type that checks its parameters before its query is made. An error is a bad
-// request, unless it carries a status of its own.
+// A type that checks its parameters before its query is made, including each
+// parameter that fills a typed GraphQL argument. An error is a bad request,
+// unless it carries a status of its own.
 type canValidate interface {
 	Validate() error
 }
@@ -378,10 +381,14 @@ func checkDateParam(name string, v string) error {
 	return nil
 }
 
-// checkRelativeDateParam checks a relative_date parameter.
-func checkRelativeDateParam(v string) error {
-	if v != "" && !model.RelativeDate(strings.ToUpper(v)).IsValid() {
-		return fmt.Errorf("relative_date %q is not a relative date", v)
+// checkServiceDateParams checks relative_date when it is set, and service_date
+// otherwise, since a request applies only one of the two.
+func checkServiceDateParams(relativeDate string, serviceDate string) error {
+	if relativeDate == "" {
+		return checkDateParam("service_date", serviceDate)
+	}
+	if !model.RelativeDate(strings.ToUpper(relativeDate)).IsValid() {
+		return fmt.Errorf("relative_date %q is not a relative date", relativeDate)
 	}
 	return nil
 }
@@ -502,8 +509,7 @@ func makeHandler[T any, PT apiHandlerPtr[T]](graphqlHandler http.Handler, notFou
 		// Make the request
 		response, err := makeRequest(ctx, graphqlHandler, handler, format, r.URL)
 		if err != nil {
-			// Nobody reads the answer to a client that hung up; 499 records the
-			// hang-up, as nginx does.
+			// The client closed the connection, so nobody reads the answer.
 			if errors.Is(ctx.Err(), context.Canceled) {
 				w.WriteHeader(statusClientClosedRequest)
 				return
@@ -537,9 +543,9 @@ func makeRequest(ctx context.Context, graphqlHandler http.Handler, ent apiHandle
 	if err != nil {
 		switch {
 		case util.IsClientError(err):
-			log.For(ctx).Info().Err(err).Msg("invalid request")
+			log.For(ctx).Info().Err(err).Msg("invalid request params")
 		case errors.Is(ctx.Err(), context.Canceled):
-			// A client that hung up is not a failure.
+			// A closed connection is not a failure.
 		default:
 			vjson, _ := json.Marshal(vars)
 			log.For(ctx).Error().Err(err).Str("query", query).Str("vars", string(vjson)).Msg("graphql request failed")
@@ -610,8 +616,10 @@ func makeGraphQLRequest(ctx context.Context, srv http.Handler, query string, var
 	var response struct {
 		Data   map[string]any `json:"data"`
 		Errors []struct {
-			Message    string         `json:"message"`
-			Extensions map[string]any `json:"extensions"`
+			Message    string `json:"message"`
+			Extensions struct {
+				Code string `json:"code"`
+			} `json:"extensions"`
 		} `json:"errors"`
 	}
 	if err := json.Unmarshal(wr.Body.Bytes(), &response); err != nil {
@@ -621,7 +629,7 @@ func makeGraphQLRequest(ctx context.Context, srv http.Handler, query string, var
 		return response.Data, nil
 	}
 	for _, e := range response.Errors {
-		if code, _ := e.Extensions["code"].(string); code != gql.BadUserInputCode {
+		if e.Extensions.Code != gql.BadUserInputCode {
 			return nil, errors.New(e.Message)
 		}
 	}
@@ -727,6 +735,12 @@ func (bbox *restBbox) UnmarshalText(v []byte) error {
 		return err
 	} else {
 		bbox.MaxLat = a
+	}
+	// ParseFloat reads NaN and Inf, which JSON can't carry to the query.
+	for _, a := range []float64{bbox.MinLon, bbox.MinLat, bbox.MaxLon, bbox.MaxLat} {
+		if math.IsNaN(a) || math.IsInf(a, 0) {
+			return errors.New("bbox values must be finite")
+		}
 	}
 	return nil
 }

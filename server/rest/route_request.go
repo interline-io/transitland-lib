@@ -158,7 +158,7 @@ func (r RouteRequest) RequestInfo() RequestInfo {
 // ResponseKey returns the GraphQL response entity key.
 func (r RouteRequest) ResponseKey() string { return "routes" }
 
-// Validate checks the route types the request passes on.
+// Validate checks route_types.
 func (r RouteRequest) Validate() error {
 	return checkIntsParam("route_types", r.RouteTypes)
 }

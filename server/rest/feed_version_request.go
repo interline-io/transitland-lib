@@ -165,7 +165,8 @@ func (r FeedVersionRequest) ResponseKey() string {
 	return "feed_versions"
 }
 
-// Validate checks the dates and times the request passes on.
+// Validate checks covers_start_date, covers_end_date, fetched_after and
+// fetched_before.
 func (r FeedVersionRequest) Validate() error {
 	return errors.Join(
 		checkDateParam("covers_start_date", r.CoversStartDate),

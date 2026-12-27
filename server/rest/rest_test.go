@@ -164,7 +164,7 @@ func TestRootRedirect(t *testing.T) {
 
 // TestRequestParams sends each parameter that fills a typed GraphQL argument in a
 // form the API reads and in one it refuses, and each search past a server limit.
-// A refused request is a bad request, whether REST or GraphQL refuses it.
+// REST or GraphQL may refuse the request, and either way it gets a 400.
 func TestRequestParams(t *testing.T) {
 	_, restSrv, _ := testHandlersWithOptions(t, testconfig.Options{
 		WhenUtc: "2018-06-01T00:00:00Z",
@@ -208,6 +208,7 @@ func TestRequestParams(t *testing.T) {
 		{"stops radius", "/stops?lat=37.8&lon=-122.27&radius=1000", ""},
 		{"stops radius too large", "/stops?lat=37.8&lon=-122.27&radius=200000", "radius too large"},
 		{"stops bbox too large", "/stops?bbox=-130,30,-110,45", "bbox too large"},
+		{"stops non-finite bbox", "/stops?bbox=NaN,0,0,0", "parameter error"},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -224,12 +225,13 @@ func TestRequestParams(t *testing.T) {
 	}
 }
 
-// TestClientHangUp checks that a request whose client hung up gets a 499.
+// TestClientHangUp checks that a request gets a 499 when its client closes the
+// connection.
 func TestClientHangUp(t *testing.T) {
 	_, restSrv, _ := testHandlersWithOptions(t, testconfig.Options{
 		Storage: testdata.Path("server", "tmp"),
 	})
-	// net/http cancels a request's context when its client hangs up.
+	// net/http cancels a request's context when its client closes the connection.
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 	req, _ := http.NewRequestWithContext(ctx, "GET", "/stops", nil)

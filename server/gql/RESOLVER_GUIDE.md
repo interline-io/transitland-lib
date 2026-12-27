@@ -425,7 +425,7 @@ func (r *agencyResolver) Routes(ctx context.Context, obj *model.Agency, limit *i
 
 ### Errors the request caused
 
-A check that refuses a request's arguments, such as `checkGeo` for a bbox past the server's limit or `resolverCheckLimitIDs` for too many ids, returns `badUserInput(msg)`. The error carries the GraphQL error code `BAD_USER_INPUT` in `extensions.code`, and REST answers it with a 400 rather than a 500. Any other error is a failure.
+A resolver check that refuses a request's arguments, such as `checkGeo` for a bbox past the server's limit or `resolverCheckLimitIDs` for too many ids, returns `badUserInput(msg)`. The error carries the GraphQL error code `BAD_USER_INPUT` in `extensions.code`, and REST answers it with a 400. REST answers any other error with a 500.
 
 ### Context and Finders
 

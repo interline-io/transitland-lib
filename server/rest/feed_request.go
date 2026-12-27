@@ -106,7 +106,7 @@ func (r FeedRequest) ResponseKey() string {
 	return "feeds"
 }
 
-// Validate checks the spec and URL type the request passes on.
+// Validate checks spec and url_type.
 func (r FeedRequest) Validate() error {
 	if r.Spec != "" && !model.FeedSpecTypes(checkFeedSpecFilterValue(r.Spec)).IsValid() {
 		return fmt.Errorf("spec %q is not a feed spec", r.Spec)

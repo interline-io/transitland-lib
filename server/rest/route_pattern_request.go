@@ -96,16 +96,11 @@ func (r RoutePatternRequest) Validate() error {
 	if r.RouteKey == "" {
 		return errors.New("route_key is required")
 	}
-	if r.RelativeDate != "" {
-		if err := checkRelativeDateParam(r.RelativeDate); err != nil {
-			return err
-		}
-	} else if r.ServiceDate != "" {
-		if err := checkDateParam("service_date", r.ServiceDate); err != nil {
-			return err
-		}
-	} else {
+	if r.RelativeDate == "" && r.ServiceDate == "" {
 		return errors.New("service_date or relative_date is required")
+	}
+	if err := checkServiceDateParams(r.RelativeDate, r.ServiceDate); err != nil {
+		return err
 	}
 	switch r.Encoding {
 	case "", "array", "polyline", "polyline6":

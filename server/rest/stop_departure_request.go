@@ -109,17 +109,14 @@ func (r StopDepartureRequest) ResponseKey() string { return "stops" }
 // IncludeNext
 func (r StopDepartureRequest) IncludeNext() bool { return false }
 
-// Validate checks the date and times the request passes on.
+// Validate checks the request's date, start_time and end_time.
 func (r StopDepartureRequest) Validate() error {
-	// Only one date applies: date, then relative_date, then service_date.
+	// date applies ahead of relative_date and service_date.
 	var dateErr error
-	switch {
-	case r.Date != "":
+	if r.Date != "" {
 		dateErr = checkDateParam("date", r.Date)
-	case r.RelativeDate != "":
-		dateErr = checkRelativeDateParam(r.RelativeDate)
-	default:
-		dateErr = checkDateParam("service_date", r.ServiceDate)
+	} else {
+		dateErr = checkServiceDateParams(r.RelativeDate, r.ServiceDate)
 	}
 	return errors.Join(dateErr, checkSecondsParam("start_time", r.StartTime), checkSecondsParam("end_time", r.EndTime))
 }

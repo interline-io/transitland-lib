@@ -103,13 +103,9 @@ func (r TripRequest) ResponseKey() string {
 	return "trips"
 }
 
-// Validate checks the date the request passes on.
+// Validate checks relative_date or service_date.
 func (r TripRequest) Validate() error {
-	// Only one date applies: relative_date, then service_date.
-	if r.RelativeDate != "" {
-		return checkRelativeDateParam(r.RelativeDate)
-	}
-	return checkDateParam("service_date", r.ServiceDate)
+	return checkServiceDateParams(r.RelativeDate, r.ServiceDate)
 }
 
 // Query returns a GraphQL query string and variables.
