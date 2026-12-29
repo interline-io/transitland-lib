@@ -6,7 +6,7 @@ import (
 	"github.com/interline-io/transitland-lib/tt"
 )
 
-func TestBookingRule_ConditionalErrors(t *testing.T) {
+func TestBookingRule_Warnings(t *testing.T) {
 	tests := []struct {
 		name           string
 		bookingRule    *BookingRule
@@ -342,8 +342,8 @@ func TestBookingRule_ConditionalErrors(t *testing.T) {
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			errs := tc.bookingRule.ConditionalErrors()
-			CheckErrors(tc.expectedErrors, errs, t)
+			CheckErrors(tc.expectedErrors, tt.CheckWarnings(tc.bookingRule), t)
+			CheckErrors(nil, tt.CheckErrors(tc.bookingRule), t)
 		})
 	}
 }

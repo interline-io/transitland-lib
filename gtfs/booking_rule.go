@@ -46,8 +46,9 @@ func (ent *BookingRule) UpdateKeys(emap *tt.EntityMap) error {
 	return tt.TrySetField(emap.UpdateKey(&ent.PriorNoticeServiceID, "calendar.txt"), "prior_notice_service_id")
 }
 
-// ConditionalErrors for this Entity.
-func (ent *BookingRule) ConditionalErrors() (errs []error) {
+// Warnings lists the spec's conditional requirements that this rule breaks.
+// They aren't errors, because the rule still tells riders how to book.
+func (ent *BookingRule) Warnings() (errs []error) {
 	bookingType := ent.BookingType.Val
 
 	// booking_type=1: prior_notice_duration_min is required
