@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"testing"
+	"time"
 
 	"github.com/interline-io/transitland-lib/adapters/direct"
 	"github.com/interline-io/transitland-lib/gtfs"
@@ -399,6 +400,117 @@ func TestCopier_UnrecognizedLanguageIsAWarning(t *testing.T) {
 		assert.Equal(t, 1, eg.Count, "expected only the one unrecognized value to be reported")
 	}
 	assert.Equal(t, []string{"agency.txt:agency_lang:InvalidLanguageError"}, got)
+}
+
+// newBookingRuleReader returns a feed with one trip, which names the rule for
+// pickup at stop "a" and for drop-off at stop "b".
+func newBookingRuleReader(rule gtfs.BookingRule) *direct.Reader {
+	reader := direct.NewReader()
+	reader.AgencyList = []gtfs.Agency{{
+		AgencyID:       tt.NewString("agency"),
+		AgencyName:     tt.NewString("ok"),
+		AgencyURL:      tt.NewUrl("http://example.com"),
+		AgencyTimezone: tt.NewTimezone("America/Los_Angeles"),
+	}}
+	reader.RouteList = []gtfs.Route{{
+		RouteID:        tt.NewString("route"),
+		AgencyID:       tt.NewKey("agency"),
+		RouteShortName: tt.NewString("ok"),
+		RouteType:      tt.NewInt(3),
+	}}
+	reader.CalendarDateList = []gtfs.CalendarDate{{
+		ServiceID:     tt.NewKey("service"),
+		Date:          tt.NewDate(time.Date(2026, 1, 5, 0, 0, 0, 0, time.UTC)),
+		ExceptionType: tt.NewInt(1),
+	}}
+	reader.StopList = []gtfs.Stop{
+		{StopID: tt.NewString("a"), StopName: tt.NewString("A"), Geometry: tt.NewPoint(-122.27, 37.80)},
+		{StopID: tt.NewString("b"), StopName: tt.NewString("B"), Geometry: tt.NewPoint(-122.28, 37.81)},
+	}
+	reader.TripList = []gtfs.Trip{{
+		TripID:    tt.NewString("trip"),
+		RouteID:   tt.NewKey("route"),
+		ServiceID: tt.NewKey("service"),
+	}}
+	reader.BookingRuleList = []gtfs.BookingRule{rule}
+	reader.StopTimeList = []gtfs.StopTime{
+		{
+			TripID:              tt.NewString("trip"),
+			StopID:              tt.NewKey("a"),
+			StopSequence:        tt.NewInt(1),
+			ArrivalTime:         tt.NewSeconds(28800),
+			DepartureTime:       tt.NewSeconds(28800),
+			PickupBookingRuleID: tt.NewKey(rule.BookingRuleID.Val),
+		},
+		{
+			TripID:               tt.NewString("trip"),
+			StopID:               tt.NewKey("b"),
+			StopSequence:         tt.NewInt(2),
+			ArrivalTime:          tt.NewSeconds(29400),
+			DepartureTime:        tt.NewSeconds(29400),
+			DropOffBookingRuleID: tt.NewKey(rule.BookingRuleID.Val),
+		},
+	}
+	return reader
+}
+
+// A problem with a booking rule never drops the stop times that name the rule.
+func TestCopier_BookingRuleProblemsKeepStopTimes(t *testing.T) {
+	groupNames := func(egs map[string]*ValidationErrorGroup) []string {
+		var ret []string
+		for _, eg := range egs {
+			ret = append(ret, fmt.Sprintf("%s:%s:%s", eg.Filename, eg.Field, eg.ErrorType))
+		}
+		return ret
+	}
+	testcases := []struct {
+		name            string
+		rule            gtfs.BookingRule
+		expectRules     int
+		expectStopTimes []string // stop:pickup rule:drop-off rule
+		expectErrors    []string
+		expectWarnings  []string
+	}{
+		{
+			name: "rule missing a conditionally required field is kept",
+			rule: gtfs.BookingRule{
+				BookingRuleID:      tt.NewString("rule"),
+				BookingType:        tt.NewInt(2),
+				PriorNoticeLastDay: tt.NewInt(1),
+			},
+			expectRules:     1,
+			expectStopTimes: []string{"a:rule:", "b::rule"},
+			expectWarnings:  []string{"booking_rules.txt:prior_notice_last_time:ConditionallyRequiredFieldError"},
+		},
+		{
+			name:            "rule missing a required field is dropped, and only the references go with it",
+			rule:            gtfs.BookingRule{BookingRuleID: tt.NewString("rule")},
+			expectRules:     0,
+			expectStopTimes: []string{"a::", "b::"},
+			expectErrors:    []string{"booking_rules.txt:booking_type:RequiredFieldError"},
+			expectWarnings: []string{
+				"stop_times.txt:pickup_booking_rule_id:InvalidReferenceError",
+				"stop_times.txt:drop_off_booking_rule_id:InvalidReferenceError",
+			},
+		},
+	}
+	for _, tc := range testcases {
+		t.Run(tc.name, func(t *testing.T) {
+			writer := direct.NewWriter()
+			result, err := CopyWithOptions(context.Background(), newBookingRuleReader(tc.rule), writer, Options{})
+			if err != nil {
+				t.Fatal(err)
+			}
+			var stopTimes []string
+			for _, st := range writer.Reader.StopTimeList {
+				stopTimes = append(stopTimes, fmt.Sprintf("%s:%s:%s", st.StopID.Val, st.PickupBookingRuleID.Val, st.DropOffBookingRuleID.Val))
+			}
+			assert.Equal(t, tc.expectRules, result.EntityCount["booking_rules.txt"])
+			assert.Equal(t, tc.expectStopTimes, stopTimes)
+			assert.ElementsMatch(t, tc.expectErrors, groupNames(result.Errors))
+			assert.ElementsMatch(t, tc.expectWarnings, groupNames(result.Warnings))
+		})
+	}
 }
 
 // The partition in checkEntity decides severity from the cause, so a cause that

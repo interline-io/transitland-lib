@@ -252,14 +252,22 @@ func (ent *StopTime) ConditionalErrors() (errs []error) {
 
 // UpdateKeys updates Entity references.
 func (ent *StopTime) UpdateKeys(emap *tt.EntityMap) error {
+	// A booking rule that wasn't copied costs the stop time only the reference,
+	// with a warning: the field is optional, and the rest of the row still holds.
+	if err := emap.UpdateKey(&ent.PickupBookingRuleID, "booking_rules.txt"); err != nil {
+		ent.PickupBookingRuleID.Set("")
+		ent.AddWarning(tt.TrySetField(err, "pickup_booking_rule_id"))
+	}
+	if err := emap.UpdateKey(&ent.DropOffBookingRuleID, "booking_rules.txt"); err != nil {
+		ent.DropOffBookingRuleID.Set("")
+		ent.AddWarning(tt.TrySetField(err, "drop_off_booking_rule_id"))
+	}
 	// Don't use reflection based path
 	return tt.FirstError(
 		tt.TrySetField(emap.UpdateKey(&ent.TripID, "trips.txt"), "trip_id"),
 		tt.TrySetField(emap.UpdateKey(&ent.StopID, "stops.txt"), "stop_id"),
 		tt.TrySetField(emap.UpdateKey(&ent.LocationGroupID, "location_groups.txt"), "location_group_id"),
 		tt.TrySetField(emap.UpdateKey(&ent.LocationID, "locations.geojson"), "location_id"),
-		tt.TrySetField(emap.UpdateKey(&ent.PickupBookingRuleID, "booking_rules.txt"), "pickup_booking_rule_id"),
-		tt.TrySetField(emap.UpdateKey(&ent.DropOffBookingRuleID, "booking_rules.txt"), "drop_off_booking_rule_id"),
 	)
 }
 
