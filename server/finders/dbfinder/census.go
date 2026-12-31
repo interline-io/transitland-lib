@@ -636,14 +636,14 @@ func censusDatasetGeographySelect(limit *int, where *model.CensusDatasetGeograph
 					q = q.Column("ST_Area(ST_Transform(ST_Segmentize(ST_Intersection(tlcg.geometry::geometry, ST_Union(buffer.buffer)), ?), 6933)) as intersection_area", censusSegmentDegrees)
 				}
 				if sel.IntersectionGeometry {
-					q = q.Column("ST_Intersection(tlcg.geometry::geometry, ST_Union(buffer.buffer)) as intersection_geometry")
+					q = q.Column("ST_CollectionExtract(ST_Intersection(tlcg.geometry::geometry, ST_Union(buffer.buffer)), 3) as intersection_geometry")
 				}
 			} else if !pointMatch {
 				if sel.IntersectionArea {
 					q = q.Column("ST_Area(ST_Transform(ST_Segmentize(ST_Intersection(tlcg.geometry::geometry, buffer.buffer), ?), 6933)) as intersection_area", censusSegmentDegrees)
 				}
 				if sel.IntersectionGeometry {
-					q = q.Column("ST_Intersection(tlcg.geometry::geometry, buffer.buffer) as intersection_geometry")
+					q = q.Column("ST_CollectionExtract(ST_Intersection(tlcg.geometry::geometry, buffer.buffer), 3) as intersection_geometry")
 				}
 			}
 		}

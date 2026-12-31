@@ -41,6 +41,15 @@ func censusResolverTestcases(t testing.TB, cfg model.Config) []testcase {
 	circleArea := 27638158.48917035 // Derived by direct SQL, without subdivision
 	tractOutline := firstPolygon(t, censusGeography(t, tracts, "1400000US06001450701"))
 
+	// Tract 4030's outline with one corner moved about 90 m west, into two of
+	// its neighbors.
+	movedOutline := firstPolygon(t, censusGeography(t, tracts, "1400000US06001403000"))
+	movedRing := movedOutline["coordinates"].([]any)[0].([]any)
+	for _, i := range []int{0, len(movedRing) - 1} {
+		corner := movedRing[i].([]any)
+		movedRing[i] = []any{corner[0].(float64) - 0.001, corner[1]}
+	}
+
 	// The stop buffer point cases share one query, and place points at stops.
 	pointsQuery := `query($stop_buffer:StopBuffer) { census_datasets(where:{name:"tiger2024"}) { geographies(where:{layer:"tract", location:{stop_buffer:$stop_buffer}}) { geoid match_id match_label } } }`
 	pointAt := func(stopID string, keys hw) hw {
@@ -628,6 +637,33 @@ func censusResolverTestcases(t testing.TB, cfg model.Config) []testcase {
 					}
 				}
 				assert.Len(t, covered, 2, "expected both tracts")
+			},
+		},
+		{
+			// Each search area shares borders with the tract's neighbors, and
+			// `within` overlaps two of them too. The shared border is a line,
+			// which isn't part of the overlap.
+			Name:  "intersection geometry has only polygons",
+			Query: `query($feature:Polygon, $ids:[Int!]) { census_datasets(where:{name:"tiger2024"}) { within: geographies(where:{layer: "tract", location:{within:$feature}}) { geoid intersection_area intersection_geometry } ids: geographies(where:{layer: "tract", location:{geography_ids:$ids}}) { geoid intersection_area intersection_geometry } }}`,
+			Vars:  hw{"feature": movedOutline, "ids": []int{geographyId}},
+			F: func(t *testing.T, jj string) {
+				for path, expectOverlap := range map[string][]string{
+					"census_datasets.0.within": {"1400000US06001403000", "1400000US06001403100", "1400000US06001983200"},
+					"census_datasets.0.ids":    {"1400000US06001403000"},
+				} {
+					rows := gjson.Get(jj, path).Array()
+					assert.Greater(t, len(rows), len(expectOverlap), "expected neighbors that only share a border at %s", path)
+					var overlap []string
+					for _, v := range rows {
+						geoid := v.Get("geoid").String()
+						assert.Contains(t, []string{"Polygon", "MultiPolygon"}, v.Get("intersection_geometry.type").String(), "geometry type of %s at %s", geoid, path)
+						if len(v.Get("intersection_geometry.coordinates").Array()) > 0 {
+							overlap = append(overlap, geoid)
+							assert.Positive(t, v.Get("intersection_area").Float(), "intersection area of %s at %s", geoid, path)
+						}
+					}
+					assert.ElementsMatch(t, expectOverlap, overlap, "geographies with an outline at %s", path)
+				}
 			},
 		},
 		{
